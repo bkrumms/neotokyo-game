@@ -1,0 +1,29 @@
+# This checkout also contains the local Blender workspace, concept sheets,
+# tests and tooling. Publish only the browser game and its project readme.
+/*
+!/.gitignore
+!/.gitattributes
+!/.nojekyll
+!/index.html
+!/.github/
+/.github/*
+!/.github/README.md
+!/.github/rift.png
+!/assets/
+!/css/
+!/js/
+!/vendor/
+/assets/**
+!/assets/**/
+!/assets/**/*.glb
+!/assets/**/*.png
+/css/**
+!/css/**/
+!/css/**/*.css
+/js/**
+!/js/**/
+!/js/**/*.js
+/vendor/**
+!/vendor/**/
+!/vendor/three/**/*.js
+!/vendor/three/LICENSE
