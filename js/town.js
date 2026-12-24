@@ -295,6 +295,7 @@ var Town = {
         const looks = lookList(baseId) || [];
         const choices = looks.filter(({art}) => {
           const tier = Rarity.info({baseId, art});
+          if (shop === 'arms' && tier.name === 'Legendary') return false;
           if (entry.commonUntil && tier.name === 'Common' && level > entry.commonUntil) return false;
           return tier.minDepth <= level;
         });
@@ -336,7 +337,9 @@ var Town = {
       if (offer.gear) offer.gear.value = Math.min(offer.gear.value, offer.price);
       offers.push(offer);
     }
-    const limit = { arms: 6, armor: 10 }[shop];
+    // Reserve one of SpaceLlama's six slots for a second roll on half of restocks.
+    const repeatWeapon = shop === 'arms' && rng() >= 0.5;
+    const limit = { arms: repeatWeapon ? 5 : 6, armor: 10 }[shop];
     if (limit && offers.length > limit) {
       offers.sort((a,b) => b.priority - a.priority);
       // Keep at least one of each available weapon family or armour slot.
@@ -353,11 +356,29 @@ var Town = {
       // Roll after selection so each dealer actually displays a multi-roll
       // piece. Keep one inexpensive starter choice at the listed price.
       const basic = offers.reduce((a, b) => a.price < b.price ? a : b);
+      let original, variant;
+      if (repeatWeapon) {
+        original = offers[Math.floor(rng() * offers.length)];
+        const index = this.catalogs.arms.length + original.index;
+        const look = lookList(original.base).findIndex(l => l.art === original.gear.art);
+        const gear = makeItem(original.base, look);
+        gear.value = original.gear.value;
+        variant = { ...original, index, key: `arms:${index}`, gear };
+        offers.push(variant);
+      }
       const choices = offers.filter(o => o !== basic);
       const featured = choices[Math.floor(rng() * choices.length)];
       for (const offer of offers) {
         const starter = offer === basic && offer.gear.rarity === 'Common';
         Circuit.rollMods(offer.gear, vendor, level, rng, offer === featured ? 2 : 1, starter ? 1 : 8);
+        // The second copy must change at least one stat, even if the rolls
+        // happen to pick the same effects in a different order.
+        if (offer === variant) {
+          const mods = offer.gear.mods;
+          if (mods.every(m => original.gear.mods.some(other => other.key === m.key))) {
+            mods[0] = Circuit.drawMods(Circuit.modifierPool(original.gear), level, 1, rng)[0];
+          }
+        }
         offer.price = this.dealerPrice(offer.price, offer.gear);
       }
     }

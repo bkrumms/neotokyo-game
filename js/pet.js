@@ -5,7 +5,7 @@
  * (instead of dying) when badly hurt, rejoining once it has recovered.
  */
 var PET_TYPES = {
-  hound: { name: 'Cyber Hound', defaultName: 'Bolt' },
+  hound: { name: 'Cyber Hound', defaultName: 'Skoot' },
   cat: { name: 'Byte Cat', defaultName: 'Pixel' },
   drake: { name: 'Glitch Drake', defaultName: 'Ember' },
 };
