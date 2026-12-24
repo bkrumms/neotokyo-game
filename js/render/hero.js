@@ -319,14 +319,6 @@ function fitted(geometry, bulk) {
 const lerp = (a, b, t) => a + (b - a) * t;
 const ease = (t) => t * t * (3 - 2 * t);
 
-// Poses at the start and end of each cut. The rig blends into them from the
-// current walking pose and recovers to it before the next beat.
-const CUTS = [
-  { yaw: [-0.78, 0.78], lift: [-1.92, -1.06], bend: [-0.94, -0.16], reach: [-0.48, 0.59], wrist: [2.7, 3.22], roll: [0.96, -0.75] },
-  { yaw: [0.62, -0.87], lift: [-1.46, -0.92], bend: [-0.86, -0.2], reach: [0.72, -0.58], wrist: [2.9, 3.14], roll: [-0.96, 0.96] },
-  { yaw: [-0.18, 0.22], lift: [-2.72, -0.74], bend: [-0.9, -0.12], reach: [0.18, 0.37], wrist: [2.6, 3.14], roll: [-0.12, -0.18] },
-];
-
 // Only whole-outfit rigs take their leg and boot colours from the top.
 // NPCs may still specify their own colours.
 function garmentDyes(art, separates) {
@@ -419,7 +411,7 @@ export class Humanoid {
     const weight = this.heavyPose ? (this.heldModel.notes.meleeStyle === 'red' ? .46 : .94)
       : this.gunPose ? (['bfg','rotary','launcher','gravity'].includes(type) ? 1 : .56)
       : this.bladePose ? .24 : 0;
-    this.walk = { forward:1, lateral:0, drive:0, bounce:0, weight };
+    this.walk = { forward:1, lateral:0, drive:0, bounce:0, pace:1, sprint:0, weight };
     this.poseHands = fitHands(this);
     if (s.bartender) dressWhisperer(this);
     this.rig.scale.setScalar(s.scale * 1.08);
@@ -704,28 +696,33 @@ export class Humanoid {
     const style = this.heldModel?.notes.meleeStyle || CONFIG.SWORD_STYLES[s.weaponArt]
       || (this.heldModel?.morphs.length ? 'charge' : null);
     this.heavyPose = !this.ranged && separation > 0 && separation <= .4 ? heavyGrip(this, separation, style) : null;
-    this.bladePose = !this.ranged && !this.heavyPose ? bladeGrip(this, s.bladeRest ? 'sword' : style) : null;
+    const grip = s.bladeRest ? 'sword' : style || (s.weaponArt === 'weapon/2-0' ? 'club' : 'knife');
+    this.bladePose = s.weapon && !this.ranged && !this.heavyPose && !this.fistPose ? bladeGrip(this, grip) : null;
     this.socket.rotation.x = this.ranged ? 2.15 : 1.45;
   }
 
-  /** st: { moving, rate, swing (0..1|null), swingStep, chaining, aim, cast (0..1|null), dead (0..1), pose } */
+  /** st: { moving, distance, sprinting, forward, lateral, rate, swing (0..1|null), swingStep, chaining, aim, cast (0..1|null), dead (0..1), pose } */
   update(dt, st = {}) {
     this.t += dt;
     const breath = Math.sin(this.t * 2.1) * .01;
     const armed = !!this.spec.weapon;
     walkCycle(this, st, dt, breath);
-    const m = this.blend, {drive, follow, bounce} = this.walk;
+    const m = this.blend, {drive, follow, bounce, sprint, lateral} = this.walk;
     this.torso.rotation.set(0, 0, 0);
     this.head.rotation.set(0, Math.sin(this.t * .6) * .08 * (1-m), 0);
-    // The bind pose already spreads the arms. Draw the elbows in alongside
-    // the ribs, opening on the backswing and folding as the hand comes up.
-    const tuck = .07 + .126*m - breath*2.6*(1-m);
-    const pump = (.414 + .16*this.walk.sprint)*drive;
-    const bend = -.2 - (.245 + .52*this.walk.sprint)*m;
-    this.armL.rotation.set(.09*m + pump, -.055*m, -tuck);
-    this.elbowL.rotation.set(bend + .156*follow, 0, .077*m);
-    this.armR.rotation.set(.09*m - pump, .055*m, tuck);
-    this.elbowR.rotation.set(bend - .156*follow, 0, -.077*m);
+    // Shoulders lead the hands. Open the trailing elbow as it goes behind
+    // the belt, folding it sooner and higher as the stride lengthens.
+    const balance = m*lateral*Math.sin(this.phase+.5);
+    const tuck = .07 + .131*m - breath*2.6*(1-m) - .051*m*Math.abs(lateral);
+    const pump = (.439 + .265*sprint)*drive + .123*balance;
+    const swing = (.126 + .175*sprint)*m;
+    const bend = -.2 - (.236 + .643*sprint)*m;
+    const fold = (.192 + .171*sprint)*follow + .07*balance;
+    const sweep = .047*m*lateral + .03*drive + .057*balance;
+    this.armL.rotation.set(swing + pump, -.064*m + .053*follow, -tuck - sweep);
+    this.elbowL.rotation.set(bend + fold, .095*follow, .053*m + .065*drive);
+    this.armR.rotation.set(swing - pump, .064*m + .053*follow, tuck - sweep);
+    this.elbowR.rotation.set(bend - fold, .095*follow, -.053*m + .065*drive);
     this.socket.rotation.set(.9, 0, .42);
     if (armed) {
       // A pistol stays in the firing hand with the muzzle downrange. A
@@ -787,24 +784,6 @@ export class Humanoid {
       this.elbowL.rotation.set(-.62, 0, 0);
       this.socket.rotation.set(Math.PI, 0, 0);
       this.torso.rotation.y = 0;
-    } else if (armed && !this.ranged && !this.fistPose && !this.bladePose && !this.heavyPose && st.swing != null) {
-      const p = st.swing;
-      const cut = CUTS[st.swingStep || 0];
-      const start = CONFIG.MELEE_START, end = CONFIG.MELEE_END;
-      const k = ease(THREE.MathUtils.clamp((p - start) / (end - start), 0, 1));
-      const weight = ease(Math.min(1, p / start, (1 - p) / (1 - end)));
-      const at = ([a, b]) => lerp(a, b, k);
-      const twist = at(cut.yaw);
-      this.torso.rotation.y = lerp(this.torso.rotation.y, twist, weight);
-      this.torso.rotation.x += weight * lerp(-0.1, 0.24, k);
-      this.head.rotation.y -= weight * twist * 0.72;
-      this.armR.rotation.x = lerp(this.armR.rotation.x, at(cut.lift), weight);
-      this.armR.rotation.z = lerp(this.armR.rotation.z, at(cut.reach), weight);
-      this.elbowR.rotation.x = lerp(this.elbowR.rotation.x, at(cut.bend), weight);
-      this.socket.rotation.x = lerp(this.socket.rotation.x, at(cut.wrist) + 0.48 * Math.sin(k * Math.PI), weight);
-      this.socket.rotation.z = lerp(0.42, at(cut.roll), weight);
-      this.armL.rotation.x += weight * twist * 0.55;
-      this.elbowL.rotation.x -= weight * 0.48;
     }
 
     if (st.cast != null) {
@@ -815,12 +794,12 @@ export class Humanoid {
       this.head.rotation.x = -0.3 * k;
       this.hips.position.y += 0.16 * k;
     }
-    if (this.heavyPose) this.heavyPose(st, breath);
+    if (this.heavyPose) this.heavyPose(st, breath, dt);
     if (this.bladePose) this.bladePose(st, breath, dt);
     if (this.gunPose) this.gunPose(st, breath, dt);
-    if (this.fistPose) this.fistPose(st, breath);
+    if (this.fistPose) this.fistPose(st, breath, dt);
     if (this.barePunch) this.barePunch(st, breath, dt);
-    driveStrike(this, st, dt);
+    driveStrike(this);
     followStride(this, st);
     if (this.spec.hiltOnly) {
       // The saber stays at the right hip. Reach for the keys with the free hand.

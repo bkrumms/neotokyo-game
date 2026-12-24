@@ -6,6 +6,8 @@ import { projectileVisual, moveProjectile } from './projectiles.js';
 import { Humanoid, heroSpec, NPC_SPECS, characterModels } from './hero.js';
 import { visitorSpec } from './pubGuests.js';
 import { createEnemy, createPet } from './creatures.js';
+import { SPECIALISTS } from './uaec.js';
+import { threat } from './threat.js';
 import { itemModel, itemColor, itemBackground } from './icons.js';
 import { want, hasModel, loadModels } from './models.js';
 
@@ -18,7 +20,8 @@ const labelFont = size => `bold ${size}px "Palatino Linotype", "Book Antiqua", G
 function turnToward(obj, yaw, dt, rate = 16) {
   let d = yaw - obj.rotation.y;
   d = Math.atan2(Math.sin(d), Math.cos(d));
-  obj.rotation.y += d * Math.min(1, dt * rate);
+  const limit=dt*rate;
+  obj.rotation.y += THREE.MathUtils.clamp(d * (1-Math.exp(-limit)), -limit, limit);
 }
 const yawOf = (angle) => Math.PI / 2 - angle;
 
@@ -132,6 +135,7 @@ export class View {
     this.clearEntities();
     this.level = level;
     this.theme = level.theme;
+    if (this.theme.rift) loadModels(characterModels(Object.values(SPECIALISTS)),false);
     this.scene.add(level.group);
     this.scene.background.set(this.theme.bg);
     this.scene.fog = this.theme.fog ? new THREE.Fog(this.theme.fog[0], this.theme.fog[1], this.theme.fog[2]) : null;
@@ -182,8 +186,7 @@ export class View {
         // Changing a weapon or finishing a streamed model must not reset a step.
         this.hero.phase = old.phase;
         this.hero.blend = old.blend;
-        this.hero.walk.forward = old.walk.forward;
-        this.hero.walk.lateral = old.walk.lateral;
+        Object.assign(this.hero.walk, old.walk, {weight:this.hero.walk.weight});
         this.scene.remove(old.root);
         old.dispose();
       }
@@ -220,7 +223,7 @@ export class View {
     const distance = Math.hypot(dx, dz);
     const moving = player.moving && !player.dead && distance > .00001 && distance < 1.5;
     h.root.position.set(player.x / S(), 0, player.y / S());
-    turnToward(h.root, yawOf(player.facingAngle), dt, 18);
+    turnToward(h.root, yawOf(player.facingAngle), dt, player.attackHeld ? 29 : 16);
     this.deadT = player.dead ? this.deadT + dt : 0;
     const swinging = !player.dead && player.attack && player.swingT < player.swingDur;
     h.update(dt, {
@@ -331,42 +334,49 @@ export class View {
   }
 
   _syncEnemies(dt, game) {
-    const player = game.player;
+    if (game.ui?.blocking()) dt=0;
     for (const e of game.enemies) {
+      const spec=SPECIALISTS[e.typeId];
+      const waiting=spec && (!hasModel(spec.body) || !hasModel(spec.weaponArt));
+      const old=this.visuals.get(e);
+      if (old?.waiting && !waiting) {
+        this._drop(old);
+        this.visuals.delete(e);
+      }
       const vis = this._visual(e, () => {
-        const model = createEnemy(e.typeId);
+        const model = createEnemy(e.typeId,waiting);
         const root = model.root;
         if(e.questId)root.scale.multiplyScalar(1.38);
         root.position.set(e.x / S(), 0, e.y / S());
-        return { type: 'enemy', root, model, lx: e.x, ly: e.y, attacks: e.attackedAt || 0, swingAt: -9, moveT: 0, ref: e };
+        root.rotation.y=yawOf(e.facingAngle);
+        return { type: 'enemy', root, model, waiting, lx: e.x, ly: e.y, attacks: e.attackedAt || 0, elapsed: 2, ref: e };
       });
-      const moved = Math.hypot(e.x - vis.lx, e.y - vis.ly);
-      vis.moveT = moved > 0.15 ? 0.12 : vis.moveT - dt;
+      const dx=e.x-vis.lx, dz=e.y-vis.ly;
+      const moved=Math.hypot(dx,dz);
+      const moving=moved>.001 && moved<S()*1.5 && !e.pouncing;
+      vis.elapsed+=dt;
       if ((e.attackedAt || 0) !== vis.attacks) {
         vis.attacks = e.attackedAt;
-        vis.swingAt = this.time;
+        vis.elapsed=0;
       }
-      const dist = Math.hypot(player.x - e.x, player.y - e.y);
-      let face = null;
-      if (dist < Math.min(e.aggro, 340)) face = Math.atan2(player.y - e.y, player.x - e.x);
-      else if (moved > 0.15) face = Math.atan2(e.y - vis.ly, e.x - vis.lx);
-      if (e.aimLock != null) face = e.aimLock;
-      if (face != null) turnToward(vis.root, yawOf(face), dt, 9);
+      turnToward(vis.root,yawOf(e.aimLock??e.facingAngle),dt,e.windup?22:14);
+      const yaw=vis.root.rotation.y;
       vis.lx = e.x;
       vis.ly = e.y;
       vis.root.position.set(e.x / S(), 0, e.y / S());
-      const swing = (this.time - vis.swingAt) / 0.42;
-      vis.model.update(dt, { moving: vis.moveT > 0, rate: 9, swing: swing < 1 ? swing : null, aim: dist < e.aggro && e.canShoot });
+      // Advance armed strikes through preparation while the hit is still
+      // avoidable. The locked damage event is the middle of the cut.
+      const armed=vis.model instanceof Humanoid && e.attackKind==='strike';
+      let swing=vis.elapsed/.42;
+      if (armed) swing=e.windup ? .29*e.windup+.17*e.windup**4 : .46+vis.elapsed*1.5;
+      vis.model.update(dt, { moving, distance:moving?moved/S():0,
+        forward:moving?(dx*Math.sin(yaw)+dz*Math.cos(yaw))/moved:1,
+        lateral:moving?(dx*Math.cos(yaw)-dz*Math.sin(yaw))/moved:0,
+        swing:swing<1?swing:null, windup:e.windup, braced:e.braced, pouncing:e.pouncing,
+        volley:e.attackKind==='volley', folded:e.lanes?.[0]===0,
+        aim:e.canShoot && !!(e.windup || e.recovery || e.memory>0) });
       vis.model.setFlash(e.flash > 0);
-      if (vis.model.sight) {
-        vis.model.sight.visible = e.aimLock != null;
-        if (e.aimLock != null) {
-          const yaw = yawOf(e.aimLock) - vis.root.rotation.y;
-          vis.model.sight.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ');
-          vis.model.sight.position.set(8*Math.sin(yaw), .075, 8*Math.cos(yaw));
-        }
-        vis.model.sight.scale.x = 1 + 4 * Math.max(0, 1 - e.shootCd/.68);
-      }
+      threat(vis,e,game.floor);
       const base = e.typeId === 'pixel_wraith' ? 0.92 : 1;
       vis.model.setOpacity(e.phased ? 0.3 : base);
     }
@@ -384,7 +394,8 @@ export class View {
       this.enemyBounds.center.copy(vis.root.position);
       this.enemyBounds.center.y += height * .5;
       this.enemyBounds.radius = Math.max(2.4, height + 1.8);
-      vis.root.visible = this.enemyFrustum.intersectsSphere(this.enemyBounds);
+      // An offscreen marksman's beam can still reach the player.
+      vis.root.visible = !!vis.model.sight?.visible || this.enemyFrustum.intersectsSphere(this.enemyBounds);
     }
   }
 
@@ -665,6 +676,7 @@ export class View {
     this.time += dt;
     this.frame = (this.frame || 0) + 1;
     if (this.level.seal) this.level.seal.visible = game.bossAlive();
+    if (this.level.trackPlayer && game.player) this.level.trackPlayer(game.player.x/S(),game.player.y/S());
     this.level.update(dt);
     this._syncHero(dt, game);
     this._syncPet(dt, game);

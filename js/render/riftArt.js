@@ -57,7 +57,9 @@ function deck(g,e,rng,a,i) {
     g.fillStyle='#151e2e';
     g.fillRect(35,178,93,17);
     for(let n=42;n<118;n+=13)stroke(g,[[n,193],[n+8,180]],a.warn,6);
-    g.font='bold 20px monospace'; g.fillStyle='#deeacc80';g.fillText('N/'+(13+i),150,194);
+    if(!['brood','uaec','echo'].includes(a.kind)){
+      g.font='bold 20px monospace';g.fillStyle='#deeacc80';g.fillText('N/'+(13+i),150,194);
+    }
     for(const y of [57,68,79])stroke(g,[[35,y],[102,y]],'#13182955',5);
   }else if(i%3===2){
     for(let j=0;j<2;j++)panel(g,26,32+98*j,204,91,a.mid,11);
@@ -80,6 +82,43 @@ function deck(g,e,rng,a,i) {
       const r=rng()**2*65,w=3+rng()*9,y=rng()*253;
       stroke(g,[[r,y],[r+w,y-w*1.6],[r+w*.34,y-3]],'#beefff38',w*.46);
     }
+  }
+  if(a.kind==='uaec'){
+    // Steel at the checkpoints is scarred around the recessed fasteners.
+    for(const x of [23,212]){
+      for(const y of [25,211]){
+        panel(g,x,y,20,20,'#536070',3);
+        g.fillStyle='#182130';g.fillRect(x+5,y+8,11,5);
+      }
+      if(i%4===0){
+        g.fillStyle='#101929';g.fillRect(x,63,20,128);
+        for(let y=69;y<187;y+=18)stroke(g,[[x+2,y],[x+18,y+8]],'#9e7637',7);
+      }
+    }
+    for(let j=0;j<29;j++){
+      const x=40+rng()*95,y=43+rng()*136;
+      stroke(g,[[x,y],[x+31+rng()*44,y+rng()*27]],'#d6e5ff18',1+rng()*2);
+    }
+  }else if(a.kind==='echo'){
+    // Horizontal sections of individual plates have slipped a few pixels.
+    for(let j=0;j<8;j++){
+      const x=11+rng()*179,y=9+rng()*224,w=5+rng()*49;
+      g.fillStyle='#79dfff24';g.fillRect(x,y,w,2+rng()*6);
+      g.fillStyle='#160d4380';g.fillRect(x+5,y+5,w,2);
+      if(j===0){
+        e.fillStyle=i%3?'#174469':'#522749';e.fillRect(x,y,w*.72,2);
+      }
+    }
+  }else if(a.kind==='brood'){
+    // Mineral growth invades the corners but leaves the center of a tile clear.
+    g.save();
+    g.translate(128,128);g.rotate(i*Math.PI/2);g.translate(-128,-128);
+    for(let k=0;k<13;k++){
+      const x=rng()*52,y=rng()*42,r=rng()*47;
+      stroke(g,[[x,y],[x+r*.45,y+r*.71],[x+r,y+r]],'#14092470',4);
+      stroke(g,[[x+1,y],[x+r*.45+1,y+r*.71],[x+r,y+r]],'#deb7ff3a',1.6);
+    }
+    g.restore();
   }
 }
 
@@ -146,7 +185,7 @@ function cap(g,e,rng,a,i){
 }
 const cache = new Map();
 export function surfaceKit(a,kind) {
-  const key = a.kind+kind;
+  const key = a.kind+a.line+kind;
   if(cache.has(key))return cache.get(key);
   const g=canvas(1024),e=canvas(1024),rng=mulberry32(101+a.id.charCodeAt(0));
   g.fillStyle='#080e1b';g.fillRect(0,0,1024,1024);
@@ -169,6 +208,13 @@ export function surfaceKit(a,kind) {
   const mat=new THREE.MeshStandardMaterial({map:texture(g),emissiveMap:texture(e),emissive:'#ffffff',
     vertexColors:true,roughness:kind==='deck'?.59:.75,metalness:.21,emissiveIntensity:kind==='deck'?.72:1});
   mat.userData.shared=true;
+  // Hold at most the current and previous floor's three pairs of 1K maps.
+  // Each new sector has a distinct palette, including the frozen nursery.
+  if(cache.size===6){
+    const [oldKey,old]=cache.entries().next().value;
+    old.map.dispose();old.emissiveMap.dispose();old.dispose();
+    cache.delete(oldKey);
+  }
   cache.set(key,mat);
   return mat;
 }

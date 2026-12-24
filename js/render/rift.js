@@ -2,10 +2,15 @@
 // the gameplay grid, with the near walls cut down for the isometric camera.
 import * as THREE from 'three';
 import { surfaceKit, codeMaterial, dataDrift } from './riftArt.js';
+import { dressSector } from './sector.js';
 
 const styles = {
-  breach: {id:'UA',plate:'#546075',mid:'#34374c',edge:'#8996aa',line:'#ff503b',low:'#9b2929',warn:'#ffcb56',
-    bg:'#0d0e21',sky:'#b3d5ff',lamp:'#ff4a3a',key:'#fff1d4'},
+  uaec: {id:'UA',plate:'#636e81',mid:'#434b62',edge:'#78899a',line:'#ff9c35',low:'#9a4427',warn:'#ffcc51',
+    bg:'#090f1e',sky:'#b4daff',lamp:'#ff6537',key:'#fff3dc'},
+  brood: {id:'B3',plate:'#5d537a',mid:'#473d61',edge:'#75658b',line:'#cb8cff',low:'#694697',warn:'#ffd058',
+    bg:'#10051e',sky:'#acafff',lamp:'#b055ff',key:'#fff3d9'},
+  echo: {id:'E7',plate:'#426482',mid:'#334762',edge:'#557591',line:'#60ecff',low:'#22789b',warn:'#ff64bb',
+    bg:'#030825',sky:'#adbaff',lamp:'#18c4ff',key:'#e6ffff'},
   alley: {id:'A7',plate:'#536383',mid:'#3e4a67',edge:'#667794',line:'#30ff9b',low:'#18877a',warn:'#ffae58',
     bg:'#070922',sky:'#94b2ff',lamp:'#42ffb0',key:'#ffead6'},
   speakeasy: {id:'S9',plate:'#67496b',mid:'#493656',edge:'#84596b',line:'#ff42bb',low:'#963073',warn:'#ffba53',
@@ -24,12 +29,20 @@ const dark='#131a2e', steel='#596684', rim='#91a4b5';
 function hardware(level) {
   const bins=new Map(), temp=new THREE.Object3D();
   const shapes={box:new THREE.BoxGeometry(), hub:new THREE.CylinderGeometry(.5,.5,1,8),
-    tooth:new THREE.ConeGeometry(.5,1,5)};
+    tooth:new THREE.ConeGeometry(.5,1,5),gem:new THREE.IcosahedronGeometry(.5)};
   const metal=new THREE.MeshStandardMaterial({roughness:.57,metalness:.23});
   const lamp=new THREE.MeshBasicMaterial({toneMapped:false});
+  // Assign a different value to each facet, including the self-lit ones.
+  const facets=new THREE.MeshBasicMaterial({toneMapped:false,vertexColors:true});
+  const normals=shapes.gem.attributes.normal, colors=[];
+  for(let i=0;i<normals.count;i++){
+    const k=.57+.28*normals.getY(i)-.19*normals.getX(i)+.12*normals.getZ(i);
+    colors.push(k,k,k);
+  }
+  shapes.gem.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
   function place(type,x,y,z,w,h,d,c,yaw=0,lit=false,lean=0,bank=0) {
     const key=[type,lit,Math.floor(x/22),Math.floor(z/22)].join('/');
-    if(!bins.has(key))bins.set(key,{g:shapes[type],mat:lit?lamp:metal,parts:[]});
+    if(!bins.has(key))bins.set(key,{g:shapes[type],mat:lit?(type==='gem'?facets:lamp):metal,parts:[]});
     temp.position.set(x,y,z);
     temp.rotation.set(lean,yaw,bank,'YXZ');
     temp.scale.set(w,h,d);
@@ -49,8 +62,12 @@ function hardware(level) {
 }
 
 export function furnishRift(floor,Level,Quads) {
-  const kind=floor.biome.id in styles?floor.biome.id:'alley';
+  const sector=floor.isBreach?'uaec':floor.story?.mode;
+  const kind=styles[sector]?sector:floor.biome.id in styles?floor.biome.id:'alley';
   const a={kind,...styles[kind]};
+  if(kind==='brood' && floor.depth===14) Object.assign(a,{lamp:'#5bcaff',sky:'#90cfff',line:'#9fffee'});
+  if(kind==='uaec' && floor.story?.layout==='gallery') Object.assign(a,{lamp:'#ff3837',sky:'#90b8ff'});
+  if(floor.isBreach) Object.assign(a,{line:'#ff503b',lamp:'#ff4a3a'});
   const rng=mulberry32(floor.seed>>>0);
   const level=new Level({
     bg:a.bg,hemi:[a.sky,'#383550'],hemiPower:.37,sun:'#bdccff',sunPower:.43,
@@ -82,9 +99,9 @@ export function furnishRift(floor,Level,Quads) {
   function facing(x,z,dx,dz){
     const yaw=Math.atan2(dx,dz);
     const point=(u,v)=>[x+u*dz+v*dx,z-u*dx+v*dz];
-    function part(u,y,v,w,h,d,c,lit=false,turn=0,lean=0){
+    function part(u,y,v,w,h,d,c,lit=false,turn=0,lean=0,bank=0){
       const [px,pz]=point(u,v);
-      box(px,y,pz,w,h,d,c,yaw+turn,lit,lean);
+      box(px,y,pz,w,h,d,c,yaw+turn,lit,lean,bank);
     }
     function trace(path,color,w){
       for(let j=1;j<path.length;j++){
@@ -94,6 +111,7 @@ export function furnishRift(floor,Level,Quads) {
     }
     return {point,part,trace};
   }
+  const decor=dressSector({level,floor,a,high,height,open,place,box,hub,facing,code});
   function consoleBay(x,z,dx,dz,long){
     const {part,point,trace}=facing(x,z,dx,dz);
     part(0,1.43,.09,1.83,2.55,.24,dark);
@@ -166,6 +184,7 @@ export function furnishRift(floor,Level,Quads) {
     part(0,.13,.048,2,.22,.13,dark);
     part(0,.22,.12,1.96,.033,.033,a.low,true);
     if(h===low)return;
+    if(decor.wall(x,z,dx,dz))return;
     if(terminal){consoleBay(x,z,dx,dz,long);return;}
     part(-.85,1.48,.095,.18,2.66,.2,a.mid);
     part(-.85,1.59,.198,.042,1.42,.025,a.low,true);
@@ -235,6 +254,7 @@ export function furnishRift(floor,Level,Quads) {
 
   for(const p of floor.props||[]){
     const x=p.tx*2+1,z=p.ty*2+1;
+    if(decor.prop(p,x,z))continue;
     const h=p.kind==='pillar'?2.22:p.kind==='crate'?1.06:1.54;
     hub(x,.14,z,1.95,.28,1.95,steel,pi/8);
     hub(x,.29,z,1.64,.04,1.64,a.low,pi/8,true);
@@ -273,15 +293,6 @@ export function furnishRift(floor,Level,Quads) {
 
   const sx=floor.stairs.x/24,sz=floor.stairs.y/24;
   if (floor.isBreach) {
-    // Inlaid arrows lead through the perimeter to the uplink.
-    for (let i=1;i<floor.rooms.length;i++) {
-      const from=floor.rooms[i-1],to=floor.rooms[i];
-      const dx=Math.sign(to.cx-from.cx),dz=Math.sign(to.cy-from.cy);
-      for(const d of [4,4.42,4.84]){
-        const x=from.cx*2+1+dx*d,z=from.cy*2+1+dz*d;
-        for(const s of [-1,1])box(x+s*dz*.32,.025,z-s*dx*.32,.74,.034,.105,a.warn,Math.atan2(dx,dz)+s*.52,true);
-      }
-    }
     for (const s of [-1,1]) {
       const x=sx+6+s*4.8,z=sz-12.62;
       box(x,1.83,z,2.72,3.68,.32,dark);
@@ -345,6 +356,7 @@ export function furnishRift(floor,Level,Quads) {
   }
 
   const text=codeMaterial(a.line);
+  decor.finish();
   level.group.add(dataDrift(floor,a,rng,text.uniforms.clock));
   level.animators.push(t=>text.uniforms.clock.value=t);
   level.group.add(deck.mesh(surfaceKit(a,'deck'),false),wall.mesh(surfaceKit(a,'wall')),

@@ -2,6 +2,7 @@ import {
   Bone, Euler, Float32BufferAttribute, MathUtils, Matrix4, Quaternion,
   Skeleton, SkinnedMesh, Uint16BufferAttribute, Vector3
 } from 'three';
+import {strikeBody, strikeSequence} from './melee.js';
 
 // Rest coordinates in the exported Golden Sock. The cuff below the palm
 // stays rigid. The toe and heel travel as one weight after the last joint.
@@ -51,6 +52,39 @@ function rigSock(root) {
   return bones;
 }
 
+const ease=MathUtils.smoothstep, mix=MathUtils.lerp;
+
+function lash(step,p) {
+  const overhead=step===2, side=step===1 ? -1 : 1;
+  const t=p-(CONFIG.MELEE_START+CONFIG.MELEE_END)/2;
+  const body=strikeBody(t+.09,side,overhead,false);
+  const drive=ease(t,-.29,-.076), pull=ease(t,-.103,.097), follow=ease(t,.018,.274);
+  const back=side<0 ? 1-drive : 0;
+  const sweep=side*(-.29+.368*drive+.152*follow);
+  body.turn+=.139-.205*back-.103*side*pull;
+  return {...body,
+    x:overhead ? -.21 : -.228+sweep-.045*back,
+    y:(overhead ? .88 : .65)-(overhead ? .42 : .155)*drive+.102*pull-.196*follow,
+    z:.499+.129*back+.166*drive-.092*pull-.068*follow+(overhead ? .129*(1-drive) : 0),
+    guard:overhead ? .24 : sweep
+  };
+}
+
+// Sample a travelling wave. The cuff checks first and the toe is still
+// accelerating as the wrist comes back towards the shoulder.
+function flex(out,step,p,u) {
+  const overhead=step===2, side=step===1 ? -1 : 1;
+  const t=p-.19*u;
+  const cast=ease(t,.23,.388), check=ease(t,.372,.493);
+  const finish=ease(t,.443,.62);
+  out.yaw=overhead ? -.16 :
+    side*(-1.21-.72*u+(2.04+.72*u)*cast-.842*check+.741*finish-.24*ease(p,.17,.384));
+  out.pitch=overhead
+    ? 1.45+.54*u-(2.07+.54*u)*cast+.84*check-.825*finish
+    : .75-.92*u+(-1.04+.92*u)*cast+.62*check-.582*finish
+      +.49*ease(t,.096,.223)*(1-ease(t,.223,.36));
+}
+
 export function whipGrip(hero,[right,left]) {
   const bones=rigSock(hero.held);
   hero.whipEnd=bones.at(-1);
@@ -61,45 +95,45 @@ export function whipGrip(hero,[right,left]) {
   const twistAxis=new Vector3(0,1,0);
   const roll=bones.map((_,i)=>new Quaternion().setFromAxisAngle(twistAxis,
     2.35*(1-MathUtils.smoothstep(i/segments,0,.78))));
-  const ease=MathUtils.smoothstep, mix=MathUtils.lerp;
-  return function pose(st,breath){
-    const p=st.swing??0, overhead=st.swingStep===2;
-    const side=st.swingStep===1?-1:1;
+  const sequence=strikeSequence(hero,3,lash), angle={}, peer={}, resume={};
+  function direction(out,strike,u) {
+    flex(out,strike.step,strike.phase,u);
+    if (strike.transfer) {
+      flex(peer,strike.peer,strike.endpoint,u);
+      out.yaw=mix(out.yaw,peer.yaw,strike.transfer);
+      out.pitch=mix(out.pitch,peer.pitch,strike.transfer);
+    }
+  }
+  return function pose(st,breath,dt){
+    const strike=sequence(st,dt), w=strike?.weight || 0;
     const lift=st.cast==null?0:Math.sin(st.cast*Math.PI);
-    const wind=ease(p,0,.20), drive=ease(p,.18,.38);
-    const pull=ease(p,.38,.55), follow=ease(p,.50,.72);
-    const w=wind*(1-ease(p,.64,1));
     const walking=hero.blend*(1-w), stride=(hero.walk?.drive ?? 0)*(1-w);
-    const back=side<0?1-drive:0;
-    const twist=w*(overhead ? .18 : .18+side*(-.38+.62*drive+.15*follow)-.27*back);
-    hero.torso.rotation.set(w*(-.09+.19*drive),twist,0);
+    const twist=w*(strike?.turn || 0);
+    hero.torso.rotation.set(0,twist,0);
     hero.head.rotation.y-=twist*.75;
-    const sweep=side*(-.275+.36*drive+.135*follow);
-    hand.set(mix(-.46,overhead?-.21:-.228+sweep-.045*back,w),
-      mix(.34,(overhead ? .88 : .63)-(overhead ? .42 : .16)*drive+.085*pull-.20*follow,w)
+    hand.set(mix(-.46,strike?.x || 0,w),
+      mix(.34,strike?.y || 0,w)
         +breath+.065*walking+.082*stride+.28*lift,
-      mix(.38,.53+.069*back+.12*drive-.11*pull-.075*follow+(overhead ? .084*(1-drive) : 0),w)+.12*stride);
-    guard.set(.4+.08*w,.24+.18*w+.29*lift,.15-.09*w);
+      mix(.38,strike?.z || 0,w)+.12*stride);
+    guard.set(.4+.08*w,.24+.215*w+.29*lift,.15+(.149-.29*(strike?.guard || 0))*w);
     const wrist=right(hand,walking);
     left(guard,walking*(1-lift));
     hero.held.quaternion.identity();
     // A reversal at the wrist sends a bend down the fabric. Delay grows
     // with distance along the shaft, independent of the render frame rate.
     for(let i=0;i<=segments;i++){
-      const u=i/segments, t=p-.19*u;
-      const weight=ease(p,.055*u,.18+.08*u)*(1-ease(p,.56+.12*u,.86+.14*u));
-      const cast=ease(t,.245,.393), check=ease(t,.38,.50);
-      const finish=ease(t,.43,.62);
-      // The shoulder already carries the wrist across the body. Keep the toe
-      // travelling towards the target as the arm checks the swing.
-      const yaw=overhead?-.16:side*(-1.23-.66*u+(1.98+.66*u)*cast-.78*check+.72*finish-.27*drive);
-      const pitch=overhead
-        ? 1.45+.54*u-(2.13+.54*u)*cast+.83*check-.86*finish
-        : .75-.92*u+(-1.04+.92*u)*cast+.57*check-.58*finish
-          +.53*ease(t,.14,.24)*(1-ease(t,.24,.36));
+      const u=i/segments;
+      if(strike) {
+        direction(angle,strike,u);
+        if(strike.resume) {
+          direction(resume,strike.resume,u);
+          angle.yaw=mix(angle.yaw,resume.yaw,strike.mix);
+          angle.pitch=mix(angle.pitch,resume.pitch,strike.mix);
+        }
+      }
       const lag=walking*Math.cos(hero.phase-.25-1.86*u);
       const hanging=.10-1.55*Math.sin(u*1.48)+.17*lag+.23*lift;
-      angles.set(Math.PI/2-mix(hanging,pitch,weight),mix(-.55,yaw,weight),0,'YXZ');
+      angles.set(Math.PI/2-mix(hanging,angle.pitch || 0,w),mix(-.55,angle.yaw || 0,w),0,'YXZ');
       tangent.setFromEuler(angles).multiply(roll[i]);
       if(i===0){
         hero.socket.quaternion.copy(wrist).invert().multiply(tangent);

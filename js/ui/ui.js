@@ -554,6 +554,7 @@ export class UI {
     const d = Meta.data;
     const mission = d.campaign, traced = Meta.breachKnown;
     const inBreach = this.game.floor?.isBreach;
+    const story = this.game.floor?.story;
     const depth = this.game.state === 'run' ? this.game.run.depth : Math.max(1, d.deepest);
     const floors = [...new Set([...Object.values(Rarity.unlock),depth,20,30])].sort((a,b)=>a-b);
     const odds = floors.map(floor=>{
@@ -561,6 +562,9 @@ export class UI {
       return `<tr class="${floor===depth?'current':''}"><th>${floor}</th>${Rarity.tiers.map(tier=>`<td>${row[tier]?row[tier]+'%':'—'}</td>`).join('')}</tr>`;
     }).join('');
     return this.frame('Journal', `
+      ${story?.report ? `<div class="dispatch"><img src="assets/portraits/outer-3685.png" alt="">
+        <h3>${esc(story.title||this.game.floor.biome.name)}</h3><small>Firestorm · Floor ${depth}</small>
+        <p>${esc(story.report)}</p></div>` : ''}
       ${this.pubJournal()}
       <div class="dispatch">
         <img src="assets/portraits/citizen-3825.png" alt="">
@@ -999,7 +1003,7 @@ export class UI {
       this.text('placesub', 'Citadel Edge');
     } else if (g.floor) {
       this.text('placename', 'Level ' + g.run.depth);
-      this.text('placesub', g.floor.biome.name);
+      this.text('placesub', g.floor.story?.title || g.floor.biome.name);
     }
 
     this.updateTarget();
@@ -1025,11 +1029,13 @@ export class UI {
     this.set('tid', e.id, () => {
       const traits = [];
       if (e.mark) traits.push(e.mark.reward);
+      const tell = ENEMY_DEFS[e.typeId]?.tell;
+      if (tell && !e.questId) traits.push(tell);
       if (e.typeId === 'uaec_commander') traits.push('Dodge the targeting beam');
       else if (e.questId) traits.push('Citizen bounty');
       else if (e.isBoss) traits.push('Guardian of the stairs');
       if (e.isElite) traits.push('Elite');
-      if (e.canShoot) traits.push('Fires bolts');
+      if (e.canShoot && !tell) traits.push('Fires bolts');
       if (e.canPhase) traits.push('Phases out of reality');
       box.querySelector('.tlevel').textContent = 'level ' + (e.level || g.run.depth);
       box.querySelector('.tbar span').textContent = e.name;

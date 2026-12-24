@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Parts, geo, joint, makeMats, glowSprite, disposeTree } from './kit.js';
 import { limb, blob, smoothMesh } from './sdf.js';
 import { Humanoid } from './hero.js';
+import { Specialist, SPECIALISTS } from './uaec.js';
 import { copyModel } from './models.js';
 import { animateRift, corrupt } from './riftMotion.js';
 
@@ -274,7 +275,8 @@ class Gatekeeper extends Creature {
 }
 
 // Heights include moving crests and the hover offset used for picking.
-const creatureHeights = { data_mite: 1.17, pixel_wraith: 2.48, static_crawler: 1.89, gatekeeper_null: 4.62 };
+const creatureHeights = { data_mite: 1.17, pixel_wraith: 2.48, static_crawler: 1.89, gatekeeper_null: 4.62,
+  prism_widow: 1.56, relay_manta: 2.78 };
 export const CREATURE_MODELS = Object.keys(creatureHeights).map(id => 'enemy/' + id);
 
 class RiftCreature extends Creature {
@@ -299,6 +301,7 @@ class RiftCreature extends Creature {
 }
 
 export const ENEMY_SPECS = {
+  ...SPECIALISTS,
   corrupted_sentinel: {
     body: 'enemy/corrupted_sentinel',
     skin: '#46303e', helm: 'horned', armor: 'plate', armorMain: '#86475e', armorColor: '#86475e', armorAccent: '#c98a50',
@@ -339,6 +342,9 @@ function commandArmor(h) {
     for(let i=0;i<3;i++)pack.lit(geo.box(.103,.02,.02,.006),trim,{p:[s*.125,.54-i*.048,.236],r:[0,0,s*.38]});
   }
   h.torso.add(pack.build(h.mats));
+}
+
+function aimingSight(h) {
   const sight=new THREE.Mesh(new THREE.PlaneGeometry(.046,15),
     new THREE.MeshBasicMaterial({color:0xff3825,transparent:true,opacity:.84,depthWrite:false,toneMapped:false}));
   sight.rotation.x=-Math.PI/2;
@@ -348,16 +354,20 @@ function commandArmor(h) {
   h.sight=sight;
 }
 
-export function createEnemy(typeId) {
+export function createEnemy(typeId, waiting=false) {
   if (ENEMY_SPECS[typeId]) {
-    const h = new Humanoid(ENEMY_SPECS[typeId]);
+    // Keep the right attack family and sight line during a slow asset fetch.
+    const fallback=typeId==='uaec_bulwark'?'uaec_guard':'uaec_probe';
+    const h = !waiting && SPECIALISTS[typeId] ? new Specialist(SPECIALISTS[typeId]) :
+      new Humanoid(ENEMY_SPECS[waiting?fallback:typeId]);
     if (typeId.startsWith('uaec_')) {
       if(typeId==='uaec_commander') commandArmor(h);
-      // The agent's individual material copies get a cold edge light.
-      // Desaturate the enamel on the issued gun without altering player loot.
+      if(typeId==='uaec_commander'||typeId==='uaec_marksman') aimingSight(h);
+      // Keep the silhouettes and white stencils visible outside the player
+      // light. Only the guns shared with player loot need desaturation.
       for (const mat of h.modelMats) {
-        const gun = !!h.heldModel?.materials.includes(mat);
-        if (!gun && mat.name==='glass' && typeId!=='uaec_probe') {
+        const gun = h.spec.weaponArt.startsWith('weapon/') && !!h.heldModel?.materials.includes(mat);
+        if (!gun && mat.name==='glass' && (typeId==='uaec_guard'||typeId==='uaec_commander')) {
           mat.userData.glow.set(typeId==='uaec_guard'?'#ff9022':'#ff2311');
           mat.userData.glowPower=1.3;
         }
@@ -368,8 +378,10 @@ export function createEnemy(typeId) {
             float gray = dot(diffuseColor.rgb, vec3(.32, .42, .26));
             diffuseColor.rgb = gray * vec3(.39, .48, .62);`);
           shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
-            float rim = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.);
-            outgoingLight += rim * vec3(.016, .031, .055);
+            float rim = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 2.2);
+            float key = saturate(dot(normal,vec3(-.34,.77,.54)));
+            vec3 reflected = diffuseColor.rgb * vec3(.76,.87,1.) * (.46 + .68*key);
+            outgoingLight = max(outgoingLight, reflected) + rim * vec3(.048,.096,.161);
             #include <opaque_fragment>`);
         };
       }

@@ -2,10 +2,12 @@
 // so turning, widening the character and planting the feet move both grips together.
 import {Vector3, Quaternion, Matrix4, MathUtils} from 'three';
 import {whipGrip} from './whip.js';
+import {strikeBody, strikeSequence} from './melee.js';
 
 const smooth = t => MathUtils.smoothstep(t, 0, 1);
+const {lerp,smoothstep}=MathUtils;
 
-function armSolvers(hero) {
+function armSolvers(hero, soften=false) {
   return [-1, 1].map(side => {
     const arm = side < 0 ? hero.armR : hero.armL;
     const elbow = side < 0 ? hero.elbowR : hero.elbowL;
@@ -19,8 +21,15 @@ function armSolvers(hero) {
     return function solve(target, walk = 0) {
       hand.copy(target);
       reach.subVectors(hand, arm.position);
-      const d = Math.max(.001, reach.length());
+      let d = Math.max(.001, reach.length());
       reach.divideScalar(d);
+      // A free striking arm keeps a small bend at the end of its reach.
+      // Rigid two-hand grips handle the same limit on the shared handle.
+      const threshold=upper+lower-.04;
+      if (soften && d>threshold) {
+        d=threshold+.037*(1-Math.exp((threshold-d)/.037));
+        hand.copy(arm.position).addScaledVector(reach,d);
+      }
       const along = MathUtils.clamp((upper*upper - lower*lower + d*d) / (2*d), -upper, upper);
       // Steer the elbow down and back while travelling, with clearance
       // for the ribs. The palm stays on its target throughout the blend.
@@ -37,7 +46,7 @@ function armSolvers(hero) {
 
 // Both hands share a rigid object. If a reach would straighten an elbow
 // completely, move the whole grip back rather than letting one hand drift.
-function pairedGrip(hero) {
+function pairedGrip(hero, cushion=0) {
   const arms = armSolvers(hero);
   const reach = hero.elbowR.position.length() + hero.socket.position.length() - .002;
   function clearance(hand, shoulder) {
@@ -45,7 +54,9 @@ function pairedGrip(hero) {
     return hand.z - shoulder.z - Math.sqrt(Math.max(0, reach*reach - x*x - y*y));
   }
   return (right, left, walk) => {
-    const back = Math.max(0, clearance(right,hero.armR.position), clearance(left,hero.armL.position));
+    const limit = Math.max(clearance(right,hero.armR.position), clearance(left,hero.armL.position));
+    // Ease into full extension so the elbow doesn't lock in a single frame.
+    const back = Math.abs(limit)<cushion ? (limit+cushion)**2/(4*cushion) : Math.max(0,limit);
     right.z -= back;
     left.z -= back;
     // The off hand reaches across the chest. Keep more elbow clearance
@@ -56,45 +67,91 @@ function pairedGrip(hero) {
   };
 }
 
+// The palm leads the point through the target. Extend in the middle of
+// the arc and fold the elbow again as the tip runs out to the far side.
+function cut(step, p, mass, stance) {
+  const t=p-(CONFIG.MELEE_START+CONFIG.MELEE_END)/2;
+  const side=step===1 || step===4 ? -1 : 1;
+  const overhead=step===2, rising=step>2;
+  const body=strikeBody(t,side,overhead,rising,mass);
+  const sweep=smoothstep(t,-.242,.188);
+  const snap=smoothstep(t,-.214+.024*mass,.238);
+  const extend=4*sweep*(1-sweep);
+  const trail=smoothstep(t,.042,.324);
+  const x=side*(2*sweep-1), y=(rising ? 1 : -1)*(2*sweep-1);
+  const point=side*(2*snap-1);
+  if (!stance) {
+    // Draw a long handle in to the belt, then lift the pommel on the check.
+    body.turn+=overhead ? .036 : -.055;
+    return {...body,
+      x:overhead ? .035-.097*sweep : .108*x-.029,
+      y:overhead ? .723-.408*sweep+.065*trail : .49+.151*y+.048*trail,
+      z:(overhead ? .467 : .436)+.13*extend-.045*trail,
+      yaw:overhead ? -.045-.81*body.turn : .047+(.85+.052*mass)*point,
+      pitch:overhead ? 1.267-(1.407-.063*mass)*snap :
+        .565-(.83-.082*mass)*snap+.034*trail,
+      // Present the narrow profile to the helmet until the hands drive
+      // forward, then square the edge into the chop.
+      lift:overhead ? .05 : side>0 ? 1.55 : .49,
+      roll:overhead ? -1.27*(1-sweep) : side*(1.21-.12*trail)
+    };
+  }
+  body.turn+=.225;
+  // Keep the overhead in a vertical plane while the right shoulder comes
+  // forward. Use the opposite edge on the way up to spare a full wrist turn.
+  const short=stance.short;
+  const spread=short ? .241 : .302;
+  const roll=side*(rising ? -1 : 1);
+  return {...body,
+    x:overhead ? -.343+.069*sweep : -.219+spread*x,
+    y:overhead ? .847-.649*sweep+.058*trail :
+      .445+(short ? .207 : .245)*y+.035*extend+.035*trail,
+    z:overhead ? .558+.098*extend-.175*sweep :
+      .4+(short ? .242 : .192)*extend+(stance.reach || .1)*smoothstep(x,-.2,1)-.022*trail,
+    yaw:overhead ? -.13-.89*body.turn : -.22+stance.arc*point,
+    pitch:overhead ? 1.63-1.87*snap+.06*trail :
+      .237+stance.tilt+(rising ? 1 : -1)*.574*(2*snap-1)+.047*trail,
+    roll:overhead ? -.09 : roll*(.82+.24*extend-.1*trail),
+    guard:overhead ? .25 : x,
+    lift:overhead ? .26 : y
+  };
+}
+
+function turnChest(hero, yaw) {
+  hero.torso.rotation.set(0,yaw,0);
+  hero.head.rotation.y-=yaw*.81;
+}
+
 export function heavyGrip(hero, separation, style) {
-  const palms = pairedGrip(hero), hand = new Vector3(), support = new Vector3();
+  const palms = pairedGrip(hero,.079), hand = new Vector3(), support = new Vector3();
   const mid = new Vector3(), axis = new Vector3(), face = new Vector3(), edge = new Vector3();
   const basis = new Matrix4(), rotation = new Quaternion();
-  return function pose(st, breath) {
-    const p = st.swing ?? 0, step = st.swingStep || 0;
-    const k = MathUtils.smoothstep(p, CONFIG.MELEE_START, CONFIG.MELEE_END);
-    const w = smooth(Math.min(p/CONFIG.MELEE_START, (1-p)/(1-CONFIG.MELEE_END)));
-    const overhead = step === 2;
-    const mass = style === 'buster' ? 1 : style === 'charge' ? .8 : .45;
+  const mass = style === 'buster' ? 1 : style === 'charge' ? .8 : .45;
+  const sequence=strikeSequence(hero,3,(step,p)=>cut(step,p,mass));
+  return function pose(st, breath, dt) {
+    const strike=sequence(st,dt), w=strike?.weight || 0;
     const walk = (hero.blend || 0) * (1-w);
     const stride = (hero.walk?.drive ?? 0) * (1-w);
     const rise = (hero.walk?.bounce ?? 0) * (1-w);
-    if (style) {
-      const turn = overhead ? .12 : (step === 1 ? -1 : 1) * (k-.5) * .68;
-      hero.torso.rotation.set(w * (overhead ? k*.17-.04 : .05) * mass, turn*w*mass, 0);
-      hero.head.rotation.y -= turn*w*mass*.7;
-    }
-    const yaw = overhead ? .04 : (step === 1 ? -1 : 1) * (k - .5) * 1.52;
-    const pitch = overhead ? 1.48 - 1.64*k : .43 - .58*k;
+    turnChest(hero,w*(strike?.turn || 0));
     const carry = st.pose === 'show' ? .81 : style === 'buster' ? .55 : .69;
-    // Brace the broad blade diagonally across the body. The axe sits
-    // lower and further out, while the long saber rides almost upright.
     const high = style === 'red';
-    const a = MathUtils.lerp(1.17, yaw, w) - (high ? .39 : .16)*walk - .057*stride;
-    const b = MathUtils.lerp(carry + breath, pitch, w)
+    const a = lerp(1.17,strike?.yaw || 0,w) - (high ? .39 : .16)*walk - .057*stride;
+    // Pass through a raised guard on the way across the body. A straight
+    // swing out of carry would outrun the actual blow on a long weapon.
+    const b = lerp(carry+breath,strike?.pitch || 0,w) + (strike?.lift || 0)*w*(1-w)
       + (high ? .32 : style === 'buster' ? .18 : -.10)*walk + .038*stride - .025*rise;
     axis.set(Math.sin(a)*Math.cos(b), Math.sin(b), Math.cos(a)*Math.cos(b));
-    mid.set(-.036 + w*.04, .335 + breath + .024*stride + w*(overhead ? .46-.35*k : .14-.1*k),
-      .395 + w*(overhead ? -.08+.1*k : .018));
+    mid.set(lerp(-.036,strike?.x || 0,w),lerp(.335,strike?.y || 0,w)+breath+.024*stride,
+      lerp(.395,strike?.z || 0,w)+.32*w*(1-w));
     mid.x -= .05*walk + .032*stride;
     mid.y += (high ? .082 : .032)*walk - .016*rise;
     mid.z += .038*walk + .027*stride;
     if (st.cast != null) mid.y += .32 * Math.sin(Math.min(1, st.cast) * Math.PI);
     const right = palms(hand.copy(mid).addScaledVector(axis, -separation/2),
       support.copy(mid).addScaledVector(axis, separation/2), walk);
-    // Roll the broad face into view on carry and turn the edge into each cut.
     face.set(Math.cos(a), 0, -Math.sin(a));
-    face.applyAxisAngle(axis, MathUtils.lerp(-.22, overhead ? 0 : (step === 1 ? -1 : 1)*1.23, w));
+    face.applyAxisAngle(axis,lerp(-.22,strike?.roll || 0,w));
     edge.crossVectors(face, axis);
     rotation.setFromRotationMatrix(basis.makeBasis(face, axis, edge));
     hero.socket.quaternion.copy(right).invert().multiply(rotation);
@@ -102,33 +159,18 @@ export function heavyGrip(hero, separation, style) {
   };
 }
 
-// The sword stays in the right palm. Place the free hand independently so
-// a broad guard never drags the other arm across the blade on a backhand.
+// The short knife and improvised club use the same mechanics over three
+// shorter strokes. All six full-length blades continue into both rising cuts.
 const bladeStances = {
-  master: {yaw:-.86, pitch:.79, arc:2.02, tilt:.13},
-  sword:  {yaw:-.95, pitch:.64, arc:1.94, tilt:.08},
-  katana: {yaw:-.66, pitch:.32, arc:2.28, tilt:-.12},
-  light:  {yaw:-.74, pitch:.86, arc:2.22, tilt:.16},
-  fork:   {yaw:-.59, pitch:.31, arc:1.84, tilt:-.08},
-  hook:   {yaw:-.93, pitch:.58, arc:1.95, tilt:.09}
+  master: {yaw:-.86, pitch:.79, arc:.70, tilt:.034},
+  sword:  {yaw:-.95, pitch:.64, arc:.66, tilt:.012},
+  katana: {yaw:-.66, pitch:.32, arc:.84, tilt:-.014},
+  light:  {yaw:-.74, pitch:.86, arc:.79, tilt:.042},
+  fork:   {yaw:-.59, pitch:.31, arc:.63, tilt:-.018, reach:.167},
+  hook:   {yaw:-.93, pitch:.58, arc:.71, tilt:.069},
+  knife:  {yaw:-.68, pitch:.42, arc:.53, tilt:-.17, short:true},
+  club:   {yaw:-.76, pitch:.75, arc:.74, tilt:.064, short:true}
 };
-// +X is the fighter's left. Each pair is the horizontal and vertical
-// direction of travel, followed by the roll that presents the cutting edge.
-const cuts = [
-  [ 1,-1, 1.00], [-1,-1,-1.00], [0,-1,0],
-  [ 1, 1,-1.00], [-1, 1, 1.00]
-];
-// Between cuts the hand stays on the side where the blade finished.
-// The two upward cuts use the opposite edge to avoid a full wrist turn.
-//                   palm x, y,  z, torso yaw, blade yaw, pitch, roll
-const transitions = [
-  null,
-  [ .06, .43, .39,  .53,  .64, .04,   0], // lift on the left
-  [-.46, .39, .40, -.16, -.61, .19, -.57], // chamber the overhead
-  [-.38, .16, .39, -.09, -.56,-.35, -.52], // draw down to the right
-  [ .05, .42, .41,  .50,  .71, .16,   0], // drop on the left
-  null
-];
 // A one-handed weapon only needs a guard during attacks and at rest.
 // Blend back to the free arm's existing stride without detaching the wrist.
 function guardArm(hero, solve) {
@@ -146,66 +188,45 @@ function guardArm(hero, solve) {
 export function bladeGrip(hero, style) {
   const stance = bladeStances[style];
   if (!stance && style !== 'whip') return null;
-  const [right, solve] = armSolvers(hero);
+  const [right, solve] = armSolvers(hero,true);
   const left = guardArm(hero, solve);
   if (style==='whip') return whipGrip(hero,[right,left]);
   const hand = new Vector3(), guard = new Vector3(), axis = new Vector3();
   const face = new Vector3(), edge = new Vector3(), basis = new Matrix4();
   const rotation = new Quaternion();
-  // Town characters have individual idle grips.
-  // The tuple is palm XYZ, torso twist, then blade yaw, pitch and roll.
-  const rest = hero.spec.bladeRest || [-.39,.235,.305,0,stance.yaw,stance.pitch,-.19];
-  let link = null, blend = 0, running = 0;
+  const rest = hero.spec?.bladeRest || [-.39,.235,.305,0,stance.yaw,stance.pitch,-.19];
+  const sequence=strikeSequence(hero,stance.short ? 3 : 5,(step,p)=>cut(step,p,0,stance));
+  let running = 0;
   return function pose(st, breath, dt = 1/60) {
-    const p = st.swing ?? 0, step = st.swingStep || 0;
-    const [side,vertical,roll] = cuts[step];
-    // Lead into the contact window and carry the edge slightly past it.
-    const start = CONFIG.MELEE_START-.065, end = CONFIG.MELEE_END+.075;
-    const w = smooth(Math.min(p/start, (1-p)/(1-end)));
-    const k = MathUtils.smoothstep(p, start, end);
-    const x = side*(2*k-1), y = vertical*(2*k-1), overhead = !side;
-    if (st.swing != null && p < start && step > 0) {
-      link = transitions[step];
-      blend = 1;
-    } else if (st.swing != null && p >= start) {
-      link = transitions[step+1];
-      if (p <= end || st.chaining) blend = st.chaining && link ? 1 : 0;
-    }
-    // A late release can happen partway through a transfer. Ease out
-    // from that exact pose, including the frames after cooldown ends.
-    if (st.swing == null || (!st.chaining && p > end)) blend = MathUtils.damp(blend,0,22,dt);
-    const at = (i,target) => MathUtils.lerp(MathUtils.lerp(rest[i],link?.[i] ?? rest[i],blend),target,w);
-    // Let the free arm drive forward opposite the sword. Suppress the
-    // walking offsets during the transfer between two consecutive cuts.
-    const carry = (1-w)*(1-blend);
-    // Let the blade settle slightly behind the hips when changing pace.
+    const strike=sequence(st,dt), w=strike?.weight || 0;
+    const carry = 1-w;
     running = MathUtils.damp(running, hero.blend, 21, dt);
     const walk = running * carry;
     const stride = (hero.walk?.drive ?? 0) * carry;
     const rise = (hero.walk?.bounce ?? 0) * carry;
     const low = style === 'katana' || style === 'fork';
     const cast = st.cast == null ? 0 : Math.sin(st.cast*Math.PI);
-    const twist = at(3,overhead ? .23 : .20+.34*x);
-    hero.torso.rotation.set(w*(overhead ? -.075+.16*k : -.045*y), twist, -.045*x*w);
-    hero.head.rotation.y -= twist*.7;
-    const extension = 4*k*(1-k);
-    hand.set(at(0,overhead ? -.133 : -.214+.28*x)+.018*stride,
-      at(1,overhead ? .85-.66*k : .40+.255*y) + breath+.25*cast
+    turnChest(hero,lerp(rest[3],strike?.turn || 0,w));
+    hand.set(lerp(rest[0],strike?.x || 0,w)+.018*stride,
+      lerp(rest[1],strike?.y || 0,w)+breath+.25*cast
         - (low ? .15 : .13)*walk+.05*stride-.012*rise,
-      at(2,(overhead ? .43 : .38)+.204*extension) - .055*walk+.12*stride);
-    // Keep the off hand clear as the sword passes across the body.
-    guard.set(.36+(.085+.046*x)*w, .19+(.21-.075*y)*w+.28*cast, .16-(.14+.111*x)*w);
+      lerp(rest[2],strike?.z || 0,w) + .43*w*carry - .055*walk+.12*stride);
+    // Retract the free hand behind the guard before the blade crosses it.
+    const sweep=strike?.guard || 0;
+    guard.set(.36+(.079+.044*sweep)*w,
+      .19+(.296-.076*(strike?.lift || 0))*w+.28*cast,.16+(.131-.111*sweep)*w);
     const wrist = right(hand, walk);
-    if (!hero.spec.bladeRest) left(guard, hero.blend*carry*(1-cast));
-    const yaw = at(4,overhead ? -.17 : x*(stance.arc*.5-.47)-.17)
+    if (!hero.spec?.bladeRest) left(guard, walk*(1-cast));
+    // Roll the tip around the outside of the shoulder between cuts.
+    // This also keeps the final rising cut flowing into the first diagonal.
+    const arc=(strike?.arc || 0)*w;
+    const yaw = lerp(rest[4],strike?.yaw || 0,w)+.37*arc*sweep
       + (low ? .085 : .23)*walk + .054*stride;
-    // Recover the longer hooked point a little earlier above the floor.
-    const overheadPitch = 1.34-(style==='hook' ? 1.55 : 1.61)*k;
-    const pitch = at(5,overhead ? overheadPitch : .17+.52*y+.2*stance.tilt)
+    const pitch = lerp(rest[5],strike?.pitch || 0,w)+.173*arc
       + (low ? -.135 : .062)*walk + .104*stride - .026*rise + breath;
     axis.set(Math.sin(yaw)*Math.cos(pitch), Math.sin(pitch), Math.cos(yaw)*Math.cos(pitch));
     face.set(Math.cos(yaw), 0, -Math.sin(yaw));
-    face.applyAxisAngle(axis, at(6,roll));
+    face.applyAxisAngle(axis,lerp(rest[6],strike?.roll || 0,w));
     edge.crossVectors(face, axis);
     rotation.setFromRotationMatrix(basis.makeBasis(face, axis, edge));
     hero.socket.quaternion.copy(wrist).invert().multiply(rotation);
@@ -213,58 +234,60 @@ export function bladeGrip(hero, style) {
   };
 }
 
-// The brass goes over the curled fingers. Keep it rigid relative to the hand,
-// including in recovery, when ordinary weapons would roll in the socket.
+function punch(step,p,bare) {
+  const hook=step===1, upper=step===2, side=bare && hook ? -1 : 1;
+  const t=p-(CONFIG.MELEE_START+CONFIG.MELEE_END)/2;
+  const body=strikeBody(t+.069,side,false,upper);
+  const release=smoothstep(t,-.226,hook ? .037 : .009);
+  const recover=smoothstep(t,.025,.337);
+  const load=1-release, hit=release*(1-recover);
+  const arc=4*release*load;
+  body.turn=side*(-.153*load+(hook ? .77 : .369)*hit);
+  body.hips*=.86-.29*recover;
+  body.lean+=.047*hit;
+  body.lunge-=.048*recover;
+  body.shift*=.67;
+  const x=-.25-(hook ? .269 : .098)*load+(hook ? .294 : upper ? .139 : -.019)*hit;
+  const y=.516-(upper ? .323 : .025)*load+(upper ? .316 : .066)*hit;
+  const z=.399-.127*load+(upper ? .133 : hook ? .126 : .291)*hit;
+  const glove=x-.069*arc, height=y+.052*arc, reach=z+(hook ? .189 : .081)*arc;
+  const cover=.408-.087*hit;
+  // The bare left hand hooks between two right blows. Brass stays on the
+  // right fist for all three, while the other glove protects the chin.
+  return {...body,
+    rx:side>0 ? glove : -.244, ry:side>0 ? height : .636, rz:side>0 ? reach : cover,
+    lx:side>0 ? .244 : -glove, ly:side>0 ? .636 : height, lz:side>0 ? cover : reach
+  };
+}
+
 export function fistGrip(hero) {
-  const [right, left] = armSolvers(hero);
+  const [right, left] = armSolvers(hero,true);
   const target = new Vector3(), guard = new Vector3();
   const arms = hero.held ? null : [hero.armL,hero.elbowL,hero.armR,hero.elbowR];
   const rest = arms?.map(()=>new Quaternion());
-  return function pose(st, breath, dt) {
-    // With empty hands the arms swing freely until an attack begins.
+  const sequence=strikeSequence(hero,3,(step,p)=>punch(step,p,!!arms));
+  return function pose(st, breath, dt=1/60) {
+    const strike=sequence(st,dt), w=strike?.weight || 0;
     if (arms) {
-      const ready = st.swing != null;
-      hero.punchGuard = MathUtils.damp(hero.punchGuard || 0,ready ? 1 : 0,ready ? 30 : 16,dt);
-      if (hero.punchGuard < .001) return;
+      hero.punchGuard=w;
+      if (!w) return;
       for (let i=0;i<arms.length;i++) rest[i].copy(arms[i].quaternion);
     }
-    const step = st.swingStep || 0;
-    const p = st.swing ?? 0;
-    const wind = smooth(p / CONFIG.MELEE_START);
-    const hit = (CONFIG.MELEE_START + CONFIG.MELEE_END) / 2;
-    const release = smooth((p - CONFIG.MELEE_START) / (hit - CONFIG.MELEE_START));
-    const recover = smooth((p - hit) / (.92 - hit));
-    const load = wind * (1 - release);
-    const strike = release * (1 - recover);
-    const arc = 4 * release * (1 - release);
     const cast = st.cast == null ? 0 : Math.sin(st.cast * Math.PI);
-    const walk = 1 - Math.max(load,strike);
+    const walk=1-w;
     const guardShift = (hero.walk?.drive ?? 0)*walk;
     const bob = breath - .025*(hero.walk?.bounce ?? 0)*walk;
-    // Straight, crossing hook, rising uppercut. Keep the opposite glove high.
-    target.set(-.257+.023*guardShift, .52 + bob+.047*guardShift, .396+.066*guardShift);
-    if (step === 0) {
-      target.x -= .09 * load - .069 * strike;
-      target.y += .025 * strike;
-      target.z += .29 * strike - .092 * load;
-    } else if (step === 1) {
-      target.x += .274 * strike - .258 * load - .12 * arc;
-      target.y += .062 * arc;
-      target.z += .178 * strike - .04 * load + .145 * arc;
-    } else {
-      target.x += .112 * strike - .09 * load;
-      target.y += .256 * strike - .348 * load;
-      target.z += .105 * strike - .072 * load + .083 * arc;
-    }
-    const twist = (.16 - .25 * load + (step === 1 ? .38 : .19) * strike) * (hero.punchGuard ?? 1);
-    hero.torso.rotation.set(-.06 * load + .08 * strike, twist, 0);
-    hero.head.rotation.y -= twist * .8;
-    target.y += cast * .29;
-    guard.set(.256+.023*guardShift, .625 + bob + cast * .24-.046*guardShift, .412 - .026 * strike-.074*guardShift);
+    target.set(lerp(-.257,strike?.rx || 0,w)+.023*guardShift,
+      lerp(.52,strike?.ry || 0,w)+bob+.047*guardShift+cast*.29,
+      lerp(.396,strike?.rz || 0,w)+.066*guardShift);
+    guard.set(lerp(.256,strike?.lx || 0,w)+.023*guardShift,
+      lerp(.625,strike?.ly || 0,w)+bob-.046*guardShift+cast*.24,
+      lerp(.412,strike?.lz || 0,w)-.074*guardShift);
+    turnChest(hero,lerp(arms ? 0 : .16,strike?.turn || 0,w));
     right(target, hero.blend*walk);
     left(guard, hero.blend*walk);
     if (arms) {
-      for (let i=0;i<arms.length;i++) arms[i].quaternion.slerp(rest[i],1-hero.punchGuard);
+      for (let i=0;i<arms.length;i++) arms[i].quaternion.slerp(rest[i],1-w);
       return;
     }
     hero.socket.rotation.set(0, 0, Math.PI);

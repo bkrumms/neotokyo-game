@@ -125,13 +125,17 @@ export function spawnQuests(game){
     if(q.kind==='hunt'){
       // Even a short generated floor must have enough monsters for the job.
       while(game.enemies.length<q.goal-q.progress){
-        spawn('data_mite',f.rooms[1+game.enemies.length%(f.rooms.length-1)]);
+        spawn(f.story?.roster?.[0] || 'data_mite',f.rooms[1+game.enemies.length%(f.rooms.length-1)]);
       }
     }else if(q.kind==='boss'){
-      const boss=spawn(q.monster);
+      // The contract names the target. On a faction-only floor its body
+      // belongs to the resident group, even for contracts from an older save.
+      const roster=f.story?.roster;
+      const boss=spawn(roster && !roster.includes(q.monster) ? roster[0] : q.monster);
       boss.questId=q.id;
       boss.name=q.target;
       boss.isBoss=true;
+      boss.shootCd=Math.max(1,boss.shootCd);
       boss.canPhase=false;
       boss.canShoot=true;
       boss.hp=boss.maxHp=Math.round(135*f.scale);

@@ -14,11 +14,19 @@ Three visiting Citizens at Angie’s offer a monster hunt, a named bounty and a 
 
 Look for **Ktrap (Citizen #1467)** on ordinary Rift floors. A gold diamond marks him once you discover him. Click him or press **E** nearby and choose **Trade**. You can spend carried and banked Bytes to buy weapons. Right-click a weapon in your pack or drag it into his shop to sell it. Ktrap brings fresh stock each time you find him on a new floor.
 
+## Into the Rift
+
+Watch for a scout’s green rangefinder on floor 2. If a scout spots you, nearby squads will investigate. Follow the stolen Citizen IDs through listening posts, abandoned archives and fortified checkpoints. Press **J** to reread Firestorm’s report for the current floor.
+
+Hold **Shift** to sprint out of an incoming strike. The red arc shows its reach. A Prism Widow commits to the violet lane when it leaps. A Relay Manta fires from both wings in open rooms and can switch to a single shot in a tight corridor.
+
+When a Bulwark raises its shield, circle behind it or wait for its baton swing. In the Overwatch Gallery, watch for red sight lines and duck behind the barricades to interrupt a marksman.
+
 Each character’s target stays on the same floor between 31 and 39 across dives. Older Citizens without a report can also trace the UAEC signal on floor 30. Follow the floor markings through the UAEC garrison and defeat Commander Voss before his troops reach the city. His targeting beam locks before he fires, so move sideways when it appears.
 
 Collect your loot and press **T** for a free return from the cleared garrison, or keep descending. Retirement is optional. In the district, use the Journal or speak to The Whisperer at Angie’s Pub to create a successor. Confirming retirement records your victory in the Journal and starts a fresh level 1 Citizen with starter gear, 50 Bytes and an empty stash.
 
-[![The Speakeasy Underbelly in the Rift](https://raw.githubusercontent.com/bkrumms/neotokyo-game/main/.github/rift.png)](https://bkrumms.github.io/neotokyo-game/)
+[![A marksman aims across the barricades on floor 23, Overwatch Gallery](https://raw.githubusercontent.com/bkrumms/neotokyo-game/main/.github/rift.png)](https://bkrumms.github.io/neotokyo-game/)
 
 Use a desktop browser with WebGL and hardware acceleration enabled. Progress stays in your browser on this device.
 

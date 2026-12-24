@@ -99,8 +99,8 @@ body { cursor: var(--cur); }
 .ttraits { font-size: 13px; font-weight: bold; color: #c9a8ff; margin-top: 2px; }
 
 #announce { position: absolute; left: 0; right: 0; top: 21%; text-align: center; opacity: 0; }
-#announce b { display: block; font-size: 46px; color: var(--gold); text-shadow: 0 3px 0 #3a1c06, 0 0 22px #000; }
-#announce span { font-size: 20px; color: #fff; text-shadow: 0 2px 4px #000, 0 0 10px #000; }
+#announce b { display: block; font-size: clamp(23px, 4.2vw, 46px); color: var(--gold); text-shadow: 0 3px 0 #3a1c06, 0 0 22px #000; }
+#announce span { display: inline-block; max-width: min(92vw, 42em); font-size: clamp(16px, 2vw, 20px); text-wrap: balance; color: #fff; text-shadow: 0 2px 4px #000, 0 0 10px #000; }
 #announce.show { animation: announce 2.8s ease forwards; }
 @keyframes announce { 0% { opacity: 0; transform: translateY(14px); } 12%, 72% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 

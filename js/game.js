@@ -372,7 +372,8 @@ export class Game {
       const traced = depth === CONFIG.TRACE_DEPTH && !Meta.data.campaign.sealed;
       this.ui?.announce('Level ' + depth, traced ? 'UAEC troops spotted on floor ' + Meta.data.campaign.depth : 'A Gatekeeper guards the way down');
     } else if (this.ui) {
-      this.ui.announce('Level ' + depth, floor.biome.name);
+      const story=floor.story;
+      this.ui.announce((story.title ? 'Floor '+depth+' · '+story.title : 'Level '+depth),story.report || floor.biome.name);
       if (marked) this.toast(marked.mark.name + ' spotted · ' + marked.mark.reward);
     }
   }
@@ -757,7 +758,7 @@ export class Game {
 
     p.update(dt, intent, floor, this.spawnProjectile, this.enemies);
     this.pet.update(dt, grid, p, this.enemies);
-    for (const e of this.enemies) e.update(dt, floor, p, this.spawnProjectile);
+    for (const e of this.enemies) e.update(dt, floor, p, this.spawnProjectile, this.enemies);
     for (const u of this.pickups) u.update(dt, p, (item) => p.addToInventory(item), pickup => collectQuest(this,pickup));
 
     resolveMelee(p, this.enemies, grid);

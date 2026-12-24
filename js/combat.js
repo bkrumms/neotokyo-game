@@ -76,6 +76,7 @@ function Projectile(opts) {
   this.life = opts.life;
   this.radius = opts.radius || this.gun.radius || CONFIG.DEFAULT_PROJ_RADIUS;
   this.owner = opts.owner || 'player';
+  this.origin = { x: this.x, y: this.y };
   this.source = opts.source;
   this.pierce = opts.pierce ?? this.gun.pierce ?? 0;
   this.bounces = this.gun.bounces || 0;
@@ -107,9 +108,9 @@ function gunImpulse(e, floor, dx, dy, amount) {
 }
 
 // Misses, phased targets and overkill cannot fuel weapon recovery.
-function weaponDamage(enemy, amount, art, onDamage) {
+function weaponDamage(enemy, amount, art, onDamage, origin) {
   const before = enemy.hp;
-  const dealt = enemy.takeDamage(amount, art);
+  const dealt = enemy.takeDamage(amount, art, origin);
   if (dealt > 0) onDamage?.(Math.min(dealt, before));
   return dealt;
 }
@@ -117,7 +118,7 @@ function weaponDamage(enemy, amount, art, onDamage) {
 function gunDamage(p, e, floor, scale) {
   var crit = Math.random() * 100 < p.crit;
   var damage = Math.max(1, Math.round(p.damage * scale * (crit ? p.critMultiplier : 1)));
-  if (!weaponDamage(e, damage, p.art, p.onDamage)) return;
+  if (!weaponDamage(e, damage, p.art, p.onDamage, p.splash ? p : p.origin)) return;
   if (crit) FX.floatText(e.x, e.y - 22, 'CRIT', '#cfac6a');
   if (e.dead) return;
   if (p.gun.stun) {
@@ -158,7 +159,7 @@ function hitEnemy(p, e, floor, enemies, pellets) {
   if (pellets && p.gun.rounds && !p.gun.burst) {
     // Combine pellets on the same target this tick for one damage number,
     // sound and hit pause. Each pellet still has its own trajectory and roll.
-    if (!pellets.has(e)) pellets.set(e, { art: p.art, gun: p.gun, crit: p.crit, critMultiplier: p.critMultiplier, onDamage: p.onDamage, damage: 0 });
+    if (!pellets.has(e)) pellets.set(e, { art: p.art, gun: p.gun, crit: p.crit, critMultiplier: p.critMultiplier, onDamage: p.onDamage, origin: p.origin, damage: 0 });
     if (hit) pellets.get(e).damage += p.damage;
   } else if (hit) {
     gunDamage(p, e, floor, 1);
@@ -182,8 +183,8 @@ Projectile.prototype.update = function (dt, floor, enemies = [], player, pellets
     dt = -this.delay;
     this.delay = 0;
     this.attack = null;
-    this.x = player.x;
-    this.y = player.y;
+    this.x = this.origin.x = player.x;
+    this.y = this.origin.y = player.y;
     this.vx = Math.cos(player.facingAngle + this.offset) * (this.gun.speed || CONFIG.DEFAULT_PROJ_SPEED);
     this.vy = Math.sin(player.facingAngle + this.offset) * (this.gun.speed || CONFIG.DEFAULT_PROJ_SPEED);
     AudioFX.laser(this.art, this.round);
@@ -212,6 +213,8 @@ Projectile.prototype.update = function (dt, floor, enemies = [], player, pellets
       var blockY = circleBlocked(floor, this.x, y, this.radius);
       if (blockX || !blockY) this.vx *= -1;
       if (blockY || !blockX) this.vy *= -1;
+      this.origin.x = this.x;
+      this.origin.y = this.y;
       AudioFX.impact?.(this.art);
       continue;
     }
@@ -246,7 +249,7 @@ function shockwave(origin, attack, enemies, grid) {
   for (const e of enemies) {
     if (e === origin || e.dead || Math.hypot(e.x - origin.x, e.y - origin.y) > radius + e.radius) continue;
     if (grid && !Path.lineClear(grid, origin.x, origin.y, e.x, e.y, 3)) continue;
-    weaponDamage(e, Math.round(attack.power * 0.4), attack.weapon?.art, attack.onDamage);
+    weaponDamage(e, Math.round(attack.power * 0.4), attack.weapon?.art, attack.onDamage, origin);
   }
 }
 
@@ -285,7 +288,7 @@ function resolveMelee(player, enemies, grid) {
     var execute = attack.capstones.execution && e.hp * 100 <= e.maxHp * 35;
     var isCrit = execute || Math.random() * 100 < attack.crit;
     if (isCrit) dmg = Math.round(dmg * attack.critMultiplier);
-    var dealt = weaponDamage(e, dmg, attack.weapon?.art, attack.onDamage);
+    var dealt = weaponDamage(e, dmg, attack.weapon?.art, attack.onDamage, player);
     if (dealt > 0) {
       if (isCrit) FX.floatText(e.x, e.y - 22, execute ? 'EXECUTE' : 'CRIT', '#cfac6a');
       if (!attack.landed) {
@@ -314,13 +317,12 @@ function updateProjectiles(projectiles, dt, floor, enemies, player) {
 }
 
 function resolveContact(player, enemies) {
-  if (player.dead || player.iFrames > 0) return;
-  for (var i = 0; i < enemies.length; i++) {
-    if (enemies[i].touches(player)) {
-      enemies[i].attackedAt = (enemies[i].attackedAt || 0) + 1;
-      player.applyDamage(enemies[i].damage, enemies[i]);
-      break;
-    }
+  // A strike resolves once on its impact frame, after player interrupts.
+  // Never carry a hit across invulnerability or deal ambient overlap damage.
+  for (const e of enemies) {
+    const hit = e.pendingHit ?? e.touches(player);
+    e.pendingHit = false;
+    if (hit && !e.dead && !e.phased && !e.stun && !player.dead && !player.iFrames) player.applyDamage(e.damage, e);
   }
 }
 

@@ -129,6 +129,16 @@ var ENEMY_DEFS = {
     name: 'Static Crawler', hp: 44, damage: 9, speed: 52, radius: 14,
     xp: 22, bytes: 6, color: '#9ed5e5', eye: '#00e6e6', aggro: 200, weight: 6, shoot: true,
   },
+  relay_manta: {
+    name:'Relay Manta', hp:40, damage:10, speed:78, radius:15,
+    xp:24, bytes:7, color:'#38e9d3', eye:'#d7ed61', aggro:282, weight:4, shoot:true,
+    tell:'Slip between its paired shots',
+  },
+  prism_widow: {
+    name:'Prism Widow', hp:65, damage:13, speed:69, radius:17,
+    xp:32, bytes:9, color:'#ec77ff', eye:'#ffe091', aggro:248, weight:4,
+    tell:'Sidestep its pounce',
+  },
   corrupted_sentinel: {
     name: 'Corrupted Sentinel', hp: 85, damage: 15, speed: 46, radius: 18,
     xp: 40, bytes: 12, color: '#86475e', eye: '#c93d2e', aggro: 290, weight: 2, elite: true,
@@ -140,6 +150,21 @@ var ENEMY_DEFS = {
   uaec_probe: {
     name: 'UAEC Probe', hp: 36, damage: 10, speed: 70, radius: 13,
     xp: 20, bytes: 7, color: '#4482b6', eye: '#cfac6a', aggro: 250, weight: 5, shoot: true,
+  },
+  uaec_scout: {
+    name:'UAEC Scout', hp:25, damage:7, speed:104, radius:12,
+    xp:16, bytes:5, color:'#72fcb5', eye:'#71ffc5', aggro:275, weight:5, shoot:true,
+    tell:'Alerts nearby patrols',
+  },
+  uaec_bulwark: {
+    name:'UAEC Bulwark', hp:81, damage:17, speed:54, radius:19,
+    xp:45, bytes:14, color:'#ffb53c', eye:'#ffc847', aggro:264, elite:true,
+    tell:'Flank the shield or punish a missed swing',
+  },
+  uaec_marksman: {
+    name:'UAEC Marksman', hp:42, damage:19, speed:56, radius:14,
+    xp:35, bytes:11, color:'#ff4158', eye:'#ff5246', aggro:356, weight:3, shoot:true,
+    tell:'Step out of the red sight line',
   },
   uaec_guard: {
     name: 'UAEC Vanguard', hp: 68, damage: 16, speed: 86, radius: 17,

@@ -6,6 +6,7 @@ import { loadWeaponArt } from './render/weaponArt.js';
 import { loadModels } from './render/models.js';
 import { characterModels, NPC_SPECS } from './render/hero.js';
 import { ENEMY_SPECS, CREATURE_MODELS } from './render/creatures.js';
+import { SPECIALISTS } from './render/uaec.js';
 
 function fail(message) {
   const box = document.getElementById('loading');
@@ -14,7 +15,9 @@ function fail(message) {
 }
 
 async function boot() {
-  const cast = [...Object.values(NPC_SPECS), ...Object.values(ENEMY_SPECS)];
+  // The specialist teams are streamed during the dive, before first contact.
+  const regulars = Object.keys(ENEMY_SPECS).filter(id=>!SPECIALISTS[id]).map(id=>ENEMY_SPECS[id]);
+  const cast = [...Object.values(NPC_SPECS), ...regulars];
   // Equipment outside the starting cast streams in as it is worn or dropped.
   const initialModels = [...characterModels(cast), ...CREATURE_MODELS, 'pet/hound', ITEM_LOOKS.saber[0].art];
   await Promise.all([loadWeaponArt(), loadModels(initialModels, false)]);
