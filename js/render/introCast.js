@@ -81,12 +81,24 @@ export function operator(clock){
   const h=new Humanoid({skin:'#70432f',hair:'bald',implant:'none',armorArt:'cloth/14',
     hemArt:'hem/14',pantsArt:'pants/16',hands:'#70432f',gloves:'#563933',outfit:'#e7edf8'});
   dressOperator(h);
-  if(clock)projectCitizen(h,clock,'#45dfff',.9);
+  if(clock){
+    const mouth=new Parts();
+    mouth.add(geo.sphere(1,16,8),'#230f17',{s:[.043,.023,.009]});
+    mouth.add(geo.box(.061,.009,.005,.002),'#dcc6b4',{p:[0,.011,.006]});
+    h.mouth=mouth.build(h.mats);
+    h.head.add(h.mouth);
+    projectCitizen(h,clock,'#45dfff',.9);
+  }
   return h;
 }
 
-export function operate(h,t,dt,calling){
+export function operate(h,t,dt,calling,open=0){
   h.update(dt);
+  if(h.mouth){
+    h.mouth.visible=open>.08;
+    h.mouth.position.set(0,.157-.012*open,.201);
+    h.mouth.scale.set(.84+.2*open,.24+.95*open,1);
+  }
   h.flame.scale.y=1+.012*Math.sin(8*t)+.007*Math.sin(13*t);
   const lift=calling?0:ramp(t,4.36,5.09);
   const gesture=calling?ramp(t,12.6,13.35)*(1-ramp(t,15,16.3)):0;

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {disposeTree} from './kit.js';
 import {controlRoom,apartment} from './introSet.js';
 import {operator,operate,sleepingCitizen,wake} from './introCast.js';
+import {FirestormCall} from './firestormCall.js';
 
 const end=18,cut=6.45;
 const ramp=THREE.MathUtils.smoothstep;
@@ -56,18 +57,19 @@ export class RiftIntro {
     this.voice=new Audio('assets/audio/rift-alert.mp3');
     this.voice.preload='auto';
     this.voice.volume=.72;
+    this.call=new FirestormCall(depth);
     this.cues=[[.88,alarm],[1.24,()=>{
       if(AudioFX.enabled)this.playAlert();
     }],[1.98,alarm],[3.08,alarm],[4.18,alarm],[5.47,connect],[7.31,connect],
       [8.68,()=>AudioFX.synth(sound=>sound('bandpass',1900,410,.84,.32,.05,.24))],
-      [9.84,signal],[13.18,signal],[17.31,signal]];
+      [9.3,signal],[13.07,signal],[17.72,signal]];
     this.lines=[
       [0,'Rift Lab',''],
       [.9,'Breach detected','UAEC have breached the Rift.'],
       [4.45,'Firestorm','Outer Citizen #3685'],
       [cut,'Citizen quarters',''],
-      [7.82,'Firestorm','Wake up, '+player.name+'!'],
-      [9.84,'Firestorm','The UAEC have breached the Rift on floor '+depth+'.'],
+      [7.82,'Firestorm → '+player.name,'Citizen, wake up!'],
+      [9.38,'Firestorm','The UAEC have breached the Rift. Floor '+depth+'.'],
       [13.18,'Firestorm','Get down there now. Stop Commander Voss before his troops reach Neo Tokyo.']
     ];
     const hud=this.hud=document.createElement('div');
@@ -87,6 +89,7 @@ export class RiftIntro {
       AudioFX.enabled=!AudioFX.enabled;
       if(!AudioFX.enabled)this.voice.pause();
       else if(this.speaking)this.playAlert();
+      this.call.sync(this.time);
       soundLabel();
     };
     soundLabel();
@@ -97,6 +100,7 @@ export class RiftIntro {
       this.last=null;
       if(document.hidden)this.voice.pause();
       else if(this.speaking && AudioFX.enabled)this.playAlert();
+      this.call.sync(this.time);
     };
     document.addEventListener('visibilitychange',this.visibility);
   }
@@ -119,6 +123,7 @@ export class RiftIntro {
     while(this.cues.length && this.cues[0][0]<=t)this.cues.shift()[1]();
     this.speaking=t>=1.24&&t<4.26;
     if(!this.speaking&&!this.voice.paused)this.voice.pause();
+    this.call.sync(t);
     const line=this.lines.findLast(l=>l[0]<=t);
     if(line!==this.current){
       this.current=line;
@@ -165,7 +170,7 @@ export class RiftIntro {
       this.holo.root.visible=signal>0;
       this.holo.root.position.set(1.53,.18+.026*Math.sin(t*2.7),-.26);
       this.holo.root.scale.setScalar(.84*signal);
-      operate(this.holo,t,dt,true);
+      operate(this.holo,t,dt,true,this.call.mouth(t));
       if(t<13.18){
         const k=this.reduced?.85:ramp(t,7.02,10.33);
         shot(35,mix(-.84,.44,k),mix(2.78,1.97,k),mix(4.89,5.03,k),mix(-.82,.06,k),mix(1.02,1.48,k),0);
@@ -180,6 +185,7 @@ export class RiftIntro {
   dispose(){
     document.removeEventListener('visibilitychange',this.visibility);
     this.voice.pause();
+    this.call.stop();
     this.hud.remove();
     for(const actor of [this.fire,this.citizen,this.holo]){
       actor.root.removeFromParent();

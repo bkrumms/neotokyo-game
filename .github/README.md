@@ -2,7 +2,7 @@
 
 **[Play in your browser](https://bkrumms.github.io/neotokyo-game/)**
 
-Create a Citizen and choose a companion. An alarm sounds at Firestorm’s terminal. UAEC troops have breached the Rift and are trying to reach Neo Tokyo. Firestorm calls your Citizen with their location.
+Create a Citizen and choose a companion. An alarm sounds at Firestorm’s terminal. UAEC troops have breached the Rift and are trying to reach Neo Tokyo. Firestorm wakes your Citizen with a holographic call and reads out the floor where the troops were spotted. Use the sound button to mute the call. Subtitles stay on.
 
 Press **Esc** or choose **Skip** to go straight to Citizen Plaza. The target floor stays in your Journal. Press **J** in town and choose **Replay intro** to watch the transmission again, including on an existing save. Press **M** to see Citadel Edge.
 

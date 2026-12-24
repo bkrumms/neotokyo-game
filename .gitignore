@@ -18,6 +18,7 @@
 !/assets/**/*.glb
 !/assets/**/*.png
 !/assets/audio/rift-alert.mp3
+!/assets/audio/firestorm.mp3
 /css/**
 !/css/**/
 !/css/**/*.css
