@@ -2,7 +2,9 @@
 
 **[Play in your browser](https://bkrumms.github.io/neotokyo-game/)**
 
-Choose a companion and start in Citizen Plaza. Press **M** to see Citadel Edge. UAEC troops are trying to reach Neo Tokyo through the Rift using stolen Citizen IDs. Open the Journal with **J** to read The Whisperer’s briefing.
+Create a Citizen and choose a companion. An alarm sounds at Firestorm’s terminal. UAEC troops have breached the Rift and are trying to reach Neo Tokyo. Firestorm calls your Citizen with their location.
+
+Press **Esc** or choose **Skip** to go straight to Citizen Plaza. The target floor stays in your Journal. Press **J** in town and choose **Replay intro** to watch the transmission again, including on an existing save. Press **M** to see Citadel Edge.
 
 Cross the teal bridge to the **Rift Lab**. Thrasher enchants equipment at the side wall beside the bridge. The Rift Door stands on the right. Look for the **Terminal** beneath the Neo Tokyo city map. Click it or press **E** nearby. **Store equipment** opens your stash and pack. **View UAEC report** connects you to Firestorm (Outer Citizen #3685). He tells you where scouts spotted UAEC troops and adds the floor to your Journal. You can ask him before your first dive.
 
@@ -10,7 +12,7 @@ Cross the other bridges to **Angie’s Pub** for supplies, the **Black Market** 
 
 Three visiting Citizens at Angie’s offer a monster hunt, a named bounty and a recovery quest. Each gives you a floor, a target and a reward. Gold map markers point to bounty targets and lost cartridges. The visitors change after each dive, and your accepted quests stay with you. Back in town, press **J** to collect Bytes and XP.
 
-If you skip the report, you can trace the UAEC signal on floor 30. Each character’s target stays on the same floor between 31 and 39 across dives. Follow the floor markings through the UAEC garrison and defeat Commander Voss before his troops reach the city. His targeting beam locks before he fires, so move sideways when it appears.
+Each character’s target stays on the same floor between 31 and 39 across dives. Older Citizens without a report can also trace the UAEC signal on floor 30. Follow the floor markings through the UAEC garrison and defeat Commander Voss before his troops reach the city. His targeting beam locks before he fires, so move sideways when it appears.
 
 Collect your loot and press **T** for a free return from the cleared garrison, or keep descending. Retirement is optional. In the district, use the Journal or speak to The Whisperer at Angie’s Pub to create a successor. Confirming retirement records your victory in the Journal and starts a fresh level 1 Citizen with starter gear, 50 Bytes and an empty stash.
 

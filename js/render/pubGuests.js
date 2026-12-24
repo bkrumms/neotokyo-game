@@ -37,30 +37,35 @@ export function visitorSpec(index){
 
 function hologram(spec,stand,clock) {
   const {x,z,ink}=stand,visitor=new Humanoid(spec);
-  const tint={value:new THREE.Color(ink)};
   visitor.root.position.set(x,-.99,z);
   visitor.root.rotation.y=x<21 ? .71 : .32;
   visitor.root.scale.setScalar(1.66);
+  projectCitizen(visitor,clock,ink);
+  return visitor;
+}
+
+// Clip the projection below its emitter and scan upwards through the model.
+export function projectCitizen(visitor,clock,ink,base=.57) {
+  const tint={value:new THREE.Color(ink)};
   visitor.root.traverse(o=>{o.castShadow=false});
   for(const mat of [visitor.mats.solid,visitor.mats.glow,...visitor.modelMats]){
     mat.transparent=true;
     mat.onBeforeCompile=shader=>{
-      Object.assign(shader.uniforms,{phase:clock,tint});
+      Object.assign(shader.uniforms,{phase:clock,tint,emitter:{value:base}});
       shader.vertexShader='varying float altitude;\n'+shader.vertexShader.replace('#include <project_vertex>',
         '#include <project_vertex>\n altitude = (modelMatrix * vec4(transformed, 1.)).y;');
-      shader.fragmentShader='varying float altitude; uniform float phase; uniform vec3 tint;\n'+
+      shader.fragmentShader='varying float altitude; uniform float phase; uniform float emitter; uniform vec3 tint;\n'+
         shader.fragmentShader.replace('#include <opaque_fragment>',`
-          if (altitude < .57) discard;
+          if (altitude < emitter) discard;
           float scan = .5 + .5 * sin(altitude * 80. - phase * 3.);
           float sweep = smoothstep(.96,1.,cos(altitude * 2.3 - phase * 1.6));
           float lightness = dot(outgoingLight, vec3(.28,.56,.16));
           // Keep the original helmet and garment colors visible through the scan.
           outgoingLight = .94 * outgoingLight + tint * (.036 + scan * .086 + lightness * .62 + sweep * .29);
-          diffuseColor.a *= smoothstep(.55,1.76,altitude) * (.64 + scan * .23);
+          diffuseColor.a *= smoothstep(emitter-.02,emitter+1.19,altitude) * (.64 + scan * .23);
           #include <opaque_fragment>`);
     };
   }
-  return visitor;
 }
 
 export class PubGuests {

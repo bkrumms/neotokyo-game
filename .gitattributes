@@ -6,6 +6,7 @@
 *.html text eol=lf
 *.py text eol=lf
 *.glb binary
+*.mp3 binary
 *.blend binary
 *.png binary
 *.jpg binary

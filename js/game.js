@@ -6,8 +6,9 @@
 import { Controller } from './control.js';
 import { seatVisitors, spawnQuests, questKill, collectQuest, done } from './quests.js';
 import { buildDungeon, buildTown, buildTitle } from './render/world.js';
+import { RiftIntro } from './render/intro.js';
 
-export const STATE = { TITLE: 'title', CREATE: 'create', TOWN: 'town', RUN: 'run', DEATH: 'death' };
+export const STATE = { TITLE: 'title', CREATE: 'create', INTRO: 'intro', TOWN: 'town', RUN: 'run', DEATH: 'death' };
 
 export class Game {
   constructor(view) {
@@ -173,6 +174,8 @@ export class Game {
     next.name = name || 'Citizen';
     next.appearance = appearance;
     next.petName = petName || PET_TYPES[appearance.pet].defaultName;
+    // The incoming call also records the coordinates if the player skips it.
+    Meta.data.campaign.reported = true;
     if (!Meta.saveCharacter(next)) {
       Meta.data = previous;
       return this.ui?.open('savefailed');
@@ -181,8 +184,37 @@ export class Game {
     this.player = next;
     this.pet = null;
     this.preview = null;
-    this.goTown(false);
-    this.toast('The Whisperer left a message in your Journal (J).');
+    this.playIntro();
+  }
+
+  playIntro() {
+    if (this.state !== STATE.CREATE && this.state !== STATE.TOWN) return;
+    this.replaying = this.state === STATE.TOWN;
+    if (this.replaying && !Meta.breachKnown) {
+      // Citizens created before the intro can receive the same briefing.
+      Meta.data.campaign.reported = true;
+      Meta.save();
+    }
+    this.state = STATE.INTRO;
+    Input.releaseAll();
+    this.control.reset();
+    this.hover = null;
+    this.ui.onState();
+    this.intro = new RiftIntro(this.player, Meta.data.campaign.depth);
+  }
+
+  endIntro() {
+    if (!this.intro) return;
+    this.intro.dispose();
+    this.intro = null;
+    Input.releaseAll();
+    if (this.replaying) {
+      this.state = STATE.TOWN;
+      this.ui.onState();
+    } else {
+      this.goTown(false);
+      this.toast('Firestorm’s report is in your Journal (J).');
+    }
   }
 
   continueGame() {
@@ -725,6 +757,10 @@ export class Game {
   }
 
   update(dt) {
+    if (this.intro) {
+      if (this.intro.update()) this.endIntro();
+      return;
+    }
     if (this.ui) this.ui.handleKeys();
     const live = this.state === STATE.TOWN || this.state === STATE.RUN;
     const blocked = this.ui && this.ui.blocking();

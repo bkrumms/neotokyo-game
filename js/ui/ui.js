@@ -356,6 +356,7 @@ export class UI {
         return;
       }
       case 'continue': g.continueGame(); return;
+      case 'replayintro': if (g.state === 'town') g.playIntro(); return;
       case 'retire': g.beginRetirement(); return;
       case 'extract': if (g.freeReturn) g.tryRecall(); return;
       case 'newgame': g.openCreate(); return;
@@ -568,10 +569,11 @@ export class UI {
           : '“I heard a UAEC squad checking in on a dead Citizen’s channel. They’re trying to reach Neo Tokyo through the Rift. Find their garrison and take out their commander.”'}</p>
       </div>
       <ol class="mission-steps">
-        <li class="${traced?'done':''}">${mission.reported ? 'Read Firestorm’s UAEC report' : 'Trace the signal on floor '+CONFIG.TRACE_DEPTH+(traced?'':' or ask Firestorm at the Rift Lab terminal')}</li>
+        <li class="${traced?'done':''}">${mission.reported ? 'Receive Firestorm’s UAEC report' : 'Trace the signal on floor '+CONFIG.TRACE_DEPTH+(traced?'':' or ask Firestorm at the Rift Lab terminal')}</li>
         <li class="${mission.found?'done':''}">Find the UAEC garrison${traced?' · Floor '+mission.depth:' below floor '+CONFIG.TRACE_DEPTH}</li>
         <li class="${mission.sealed?'done':''}">Defeat UAEC Commander Voss</li>
       </ol>
+      ${this.game.state==='town'?'<button class="plate retire" data-act="replayintro">Replay intro</button>':''}
       ${mission.sealed ? (this.game.canRetire ? '<button class="plate retire" data-act="retire">Retire &amp; Create a Citizen</button>'
         : '<p class="quest">Return to the district to retire or keep exploring.'+(this.game.freeReturn?' Press T for a free return.':'')+'</p>')
         : inBreach ? '<p class="quest">Follow the gold arrows through the garrison to the command post. Dodge when the red beam locks on.</p>' : ''}

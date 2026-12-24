@@ -640,6 +640,11 @@ export class View {
   }
 
   update(dt, game) {
+    if (game.intro) {
+      this.g.clearRect(0,0,this.overlay.width,this.overlay.height);
+      game.intro.render(this.renderer, this.w / this.h);
+      return;
+    }
     if (!this.level) return;
     this.time += dt;
     this.frame = (this.frame || 0) + 1;

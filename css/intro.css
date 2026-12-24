@@ -1,0 +1,54 @@
+#rift-intro {
+  --signal:#83f8ff;
+  position:fixed; inset:0; z-index:32; overflow:hidden;
+  font-family:Arial,sans-serif; color:#f6ffff; background:
+    linear-gradient(#04060b 0 6%,transparent 6.1% 67%,#020410ad 87%,#03050bed 94%,#04060b 94%),
+    radial-gradient(ellipse at 50% 44%,transparent 41%,#01040c99);
+}
+#rift-intro[data-mode=alarm] { --signal:#ff665d; }
+.film-fade { position:absolute; inset:0; background:#04060b; pointer-events:none; }
+.film-controls {
+  position:absolute; display:flex; gap:12px; right:3.3%; top:clamp(9px,2.5vh,32px);
+}
+.film-controls button {
+  font:600 clamp(11px,1.5vh,17px) Arial,sans-serif; color:#e6f3ff;
+  background:#050915bd; border:1px solid #a3c5e757; padding:7px 14px;
+  cursor:pointer; border-radius:3px;
+}
+.film-controls button:hover,.film-controls button:focus-visible { border-color:var(--signal);color:var(--signal); }
+.film-controls kbd { margin-left:8px; font:inherit; color:#a3bed1; }
+.film-caption {
+  position:absolute; left:50%; transform:translateX(-50%);
+  bottom:9%; width:min(88%,91vh,1140px); text-align:center;
+  text-shadow:0 2px 6px #020612,0 1px 3px #020612;
+}
+.film-caption strong {
+  font:bold clamp(12px,1.95vh,26px) Consolas,monospace; letter-spacing:.18em;
+  text-transform:uppercase; color:var(--signal);
+}
+.film-caption p {
+  font-size:clamp(17px,3vh,42px); line-height:1.27; text-wrap:balance; font-weight:600;
+  margin:9px auto 0; overflow-wrap:anywhere;
+}
+#rift-intro[data-mode=alarm] .film-caption {
+  border:1px solid #ff67594a; border-left:4px solid var(--signal);
+  background:linear-gradient(110deg,#3d0813f5,#100613ed); width:fit-content;
+  max-width:91%; padding:1.45vh clamp(18px,3vw,60px); text-align:left;
+}
+#rift-intro:is([data-mode=place],[data-mode=id]) .film-caption {
+  text-align:left; width:auto; left:6%; transform:none;
+  border-left:3px solid var(--signal); padding-left:18px;
+}
+#rift-intro[data-mode=place] strong { color:white; }
+#rift-intro[data-mode=place] p { display:none; }
+.film-progress { position:absolute; bottom:0; height:2px; width:100%; background:var(--signal); transform-origin:left; }
+@media(max-aspect-ratio: 1/1) {
+  #rift-intro { background:linear-gradient(#04060b 15%,transparent 38% 60%,#04060be8 75%,#04060b 93%); }
+  .film-caption { bottom:14%; }
+  .film-caption p { font-size:clamp(16px,4.4vw,24px); }
+}
+@media(max-height:480px) {
+  .film-caption p { font-size:15px; margin-top:4px; }
+  .film-caption { bottom:6.5%;width:90%; }
+  .film-controls button { padding:5px 9px; }
+}
