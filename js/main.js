@@ -16,7 +16,7 @@ function fail(message) {
 async function boot() {
   const cast = [...Object.values(NPC_SPECS), ...Object.values(ENEMY_SPECS)];
   // Equipment outside the starting cast streams in as it is worn or dropped.
-  const initialModels = [...characterModels(cast), ...CREATURE_MODELS, ITEM_LOOKS.saber[0].art];
+  const initialModels = [...characterModels(cast), ...CREATURE_MODELS, 'pet/hound', ITEM_LOOKS.saber[0].art];
   await Promise.all([loadWeaponArt(), loadModels(initialModels, false)]);
   Meta.load();
   Town.init();

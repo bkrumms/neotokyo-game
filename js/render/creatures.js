@@ -309,16 +309,58 @@ export const ENEMY_SPECS = {
     skin: '#191e27', helm: 'trooper', armor: 'vest', armorMain: '#191c23', armorAccent: '#303747', pants: '#161b22', boots: '#131518', gloves: '#1a212b',
     weapon: 'rifle', weaponArt: 'weapon/14', outfit: '#39434c', scale: 0.96, bulk: 1.05,
   },
+  uaec_guard: {
+    body:'enemy/uaec_probe', weapon:'knife', weaponArt:'weapon/25-0',
+    gloves:'#232635', scale:1.08, bulk:1.12,
+  },
+  uaec_commander: {
+    body:'enemy/uaec_probe', weapon:'rifle', weaponArt:'weapon/10',
+    gloves:'#321923', scale:1.57, bulk:1.23,
+  },
 };
+
+// The command harness and rank plates follow the riot suit's bones.
+function commandArmor(h) {
+  const red='#9b1b25', trim='#ffb449', black='#181c28';
+  for(const [arm,s] of [[h.armR,-1],[h.armL,1]]){
+    const pad=new Parts();
+    for(let i=0;i<3;i++){
+      const x=s*(.028+.043*i),y=.035-.076*i;
+      pad.add(geo.box(.39-.031*i,.142,.42-.035*i,.04),i===0?red:black,{p:[x,y,0],r:[0,0,-s*.21]});
+      pad.lit(geo.box(.16,.018,.014,.005),trim,{p:[x,y,.212-.017*i],r:[0,0,-s*.21]});
+    }
+    arm.add(pad.build(h.mats));
+  }
+  const pack=new Parts();
+  pack.add(geo.box(.61,.63,.28,.04),black,{p:[0,.37,-.26]});
+  for(const s of [-1,1]){
+    pack.add(geo.box(.145,.78,.22,.036),red,{p:[s*.255,.5,-.27],r:[0,0,-s*.17]});
+    pack.lit(geo.box(.094,.051,.19,.009),trim,{p:[s*.31,.85,-.27]});
+    for(let i=0;i<3;i++)pack.lit(geo.box(.103,.02,.02,.006),trim,{p:[s*.125,.54-i*.048,.236],r:[0,0,s*.38]});
+  }
+  h.torso.add(pack.build(h.mats));
+  const sight=new THREE.Mesh(new THREE.PlaneGeometry(.046,15),
+    new THREE.MeshBasicMaterial({color:0xff3825,transparent:true,opacity:.84,depthWrite:false,toneMapped:false}));
+  sight.rotation.x=-Math.PI/2;
+  sight.position.set(0,.075,8);
+  sight.visible=false;
+  h.root.add(sight);
+  h.sight=sight;
+}
 
 export function createEnemy(typeId) {
   if (ENEMY_SPECS[typeId]) {
     const h = new Humanoid(ENEMY_SPECS[typeId]);
-    if (typeId === 'uaec_probe') {
+    if (typeId.startsWith('uaec_')) {
+      if(typeId==='uaec_commander') commandArmor(h);
       // The agent's individual material copies get a cold edge light.
       // Desaturate the enamel on the issued gun without altering player loot.
       for (const mat of h.modelMats) {
         const gun = !!h.heldModel?.materials.includes(mat);
+        if (!gun && mat.name==='glass' && typeId!=='uaec_probe') {
+          mat.userData.glow.set(typeId==='uaec_guard'?'#ff9022':'#ff2311');
+          mat.userData.glowPower=1.3;
+        }
         mat.customProgramCacheKey = () => gun ? 'issued' : 'riot';
         mat.onBeforeCompile = shader => {
           if (gun) shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
@@ -347,6 +389,82 @@ export function createEnemy(typeId) {
 
 
 // ── Companions ──────────────────────────────────────────────────────────────
+
+// Bolt uses the same vertex-painted Blender rig conventions as the Citizen.
+// The front elbows and rear knees bend in opposite directions. The paws
+// counter-rotate so the pads stay level during the weight-bearing phase.
+class CyberHound extends Creature {
+  constructor(model) {
+    super(1.48);
+    this.rig.add(model.scene);
+    this.modelMats = model.materials;
+    const bone = name => model.scene.getObjectByName(name);
+    this.body = bone('Barrel');
+    this.head = bone('Skull');
+    this.jaw = bone('Jaw');
+    this.tail = bone('Tail');
+    this.ears = [bone('EarL'), bone('EarR')];
+    this.eyes = [bone('LidL'), bone('LidR')];
+    this.legs = ['FrontL','RearR','FrontR','RearL'].map((id,i) => {
+      const upper=bone(id), lower=bone(id+'Shin'), paw=bone(id+'Paw');
+      const a=lower.position, b=paw.position;
+      return {upper,lower,paw, length:a.length(), shin:b.length(), z:a.z+b.z,
+        front:id.startsWith('Front'), offset:i<2 ? 0 : .5,
+        rest:Math.atan2(a.z,-a.y), ankle:Math.atan2(b.z,-b.y)};
+    });
+  }
+
+  update(dt, st) {
+    this.t+=dt;
+    const t=this.t;
+    this.blend=THREE.MathUtils.damp(this.blend,st.moving?1:0,16,dt);
+    const run=this.blend;
+    if(st.moving) this.phase+=(st.distance!=null ? st.distance*2*Math.PI/1.65 : dt*17);
+    const bite=st.swing==null ? 0 : Math.sin(st.swing*Math.PI);
+    const breath=Math.sin(t*2.55);
+    const bob=-run*(.046+.035*Math.cos(2*this.phase));
+    this.body.position.y=.595+bob-.04*bite;
+    this.body.position.z=.066*bite;
+    const alert=st.fighting || st.fleeing;
+    const look=(1-run)*(alert?0:1);
+    const tilt=look*Math.pow(Math.max(0,Math.sin(t*1.21)),5);
+    this.head.position.y=.248+.009*breath;
+    this.head.position.z=.305+.118*bite;
+    this.head.rotation.set(-.063-.025*breath+.047*run+.22*bite,
+      look*(.121*Math.sin(t*1.23)-.064),-.158*tilt+.021*run*Math.sin(this.phase));
+    this.jaw.rotation.x=.096+.053*breath+.094*run+.385*bite;
+    const blink=1-.96*Math.pow(Math.max(0,Math.cos(t*1.77)),190);
+    this.tail.rotation.z=(.3+.11*run)*Math.sin(t*6.4)+.12;
+    this.tail.rotation.x=(st.fleeing ? -.69 : -.09)+.09*Math.sin(t*4.3);
+    for(let i=0;i<2;i++) {
+      const twitch=Math.pow(Math.max(0,Math.sin(t*2.27+i*.61)),32);
+      this.ears[i].rotation.x=-.095-.27*run-.38*twitch-(st.fleeing ? .43 : 0);
+      this.ears[i].rotation.z=(i?1:-1)*(.11*tilt-.18*twitch);
+      this.eyes[i].scale.y=blink;
+    }
+    for(const leg of this.legs) {
+      const u=(this.phase/(2*Math.PI)+leg.offset)%1;
+      const airborne=Math.max(0,(u-.36)/.64);
+      const lift=Math.sin(airborne*Math.PI)*run;
+      const travel=u<.36 ? .297-u*1.65 : -.297*Math.cos(airborne*Math.PI)-.1*Math.sin(2*Math.PI*airborne);
+      const dz=leg.z+travel*run-this.body.position.z;
+      const down=this.body.position.y-.126-lift*(leg.front ? .161 : .14);
+      const d=Math.hypot(dz,down),a=leg.length,b=leg.shin;
+      const cos=(a*a+d*d-b*b)/(2*a*d);
+      const bend=Math.acos(THREE.MathUtils.clamp(cos,-1,1));
+      const top=Math.atan2(dz,down)+(leg.front?-bend:bend);
+      const bottom=Math.atan2(dz-a*Math.sin(top),down-a*Math.cos(top));
+      leg.upper.rotation.x=leg.rest-top;
+      leg.lower.rotation.x=leg.ankle-bottom-leg.upper.rotation.x;
+      leg.paw.rotation.x=.29*lift-leg.upper.rotation.x-leg.lower.rotation.x;
+    }
+  }
+
+  dispose() {
+    this.rig.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.dispose()});
+    super.dispose();
+  }
+}
 
 class Hound extends Quadruped {
   constructor(cat) {
@@ -483,5 +601,7 @@ class Drake extends Creature {
 
 export function createPet(type) {
   if (type === 'drake') return new Drake();
+  const dog=type==='hound' && copyModel('pet/hound');
+  if (dog) return new CyberHound(dog);
   return new Hound(type === 'cat');
 }

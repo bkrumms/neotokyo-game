@@ -2,8 +2,15 @@
 // windows (character left, pack right), vendors, title and character creation.
 import { ICONS } from './art.js';
 import { Minimap } from './minimap.js';
+import { GRID } from '../render/guestList.js';
+import { acceptQuest, resolveQuest, kinds, objective as jobText, tally, done } from '../quests.js';
+import { circuitPanel } from './circuitPanel.js';
+import { bonusPanel } from './bonusPanel.js';
+import { proficiencyPanel, weaponClasses } from './proficiencyPanel.js';
 import { Inventory, itemImg } from './inventory.js';
-import { itemIcon, heroPortrait, petPortrait, itemColor } from '../render/icons.js';
+import { chipTip, socketPanel } from './sockets.js';
+import { shopPanel, offerTip } from './vendor.js';
+import { itemIcon, heroPortrait, petPortrait } from '../render/icons.js';
 import { hasModel } from '../render/models.js';
 import { SKINS, HAIR_COLORS, OUTFITS, HAIR_STYLES, HAIR_NAMES } from '../render/hero.js';
 
@@ -13,7 +20,7 @@ const STAT_INFO = {
   dex: ['Dexterity', 'Accuracy, dodge, speed and guns'],
   vit: ['Vitality', 'Integrity and armour'],
   mag: ['Prana', 'Prana pool, Prana Burst and arc weapons'],
-  lck: ['Luck', 'Critical strikes'],
+  lck: ['Luck', 'Critical hits, loot and marked enemies'],
 };
 
 export class UI {
@@ -29,7 +36,7 @@ export class UI {
     this.toasts = [];
     this.cache = new Map();
     this.portraitKey = '';
-    this.previews = new Map();
+    this.offers = [];
     this.mapTimer = 0;
     this.deathTimer = 0;
     this._build();
@@ -67,6 +74,7 @@ export class UI {
 
         <div id="place"><b id="placename"></b><span id="placesub"></span></div>
         <div id="mapframe" class="frame"><canvas id="minimap" width="172" height="124"></canvas></div>
+        <button id="mission" data-act="toggle:journal" data-tip="Mission journal (J)"><b>UAEC Infiltration <kbd>J</kbd></b><span id="objective"></span><span id="pub-progress"></span></button>
 
         <div id="target" hidden>
           <div class="tlevel"></div>
@@ -118,7 +126,6 @@ export class UI {
     }
     this.el('hot1').dataset.tip = 'Health Potion (1 or Q)';
     this.el('hot2').dataset.tip = 'Prana Vial (2)';
-    this.el('hot3').dataset.tip = 'Town Scroll (3 or T)';
   }
 
   _events() {
@@ -147,6 +154,7 @@ export class UI {
 
   onState() {
     const s = this.game.state;
+    this.offers = [];
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     this.closeAll();
     this.mapOpen = false;
@@ -169,6 +177,7 @@ export class UI {
   }
 
   closeAll() {
+    this.abandonId=null;
     this.inv.release();
     this.left = null;
     this.right = false;
@@ -179,11 +188,15 @@ export class UI {
 
   open(name, arg) {
     this.hideTip();
+    if (name === 'proficiency') {
+      this.selectedSkill = null;
+    }
     if (name === 'inventory') this.right = true;
-    else if (['character', 'journal', 'pet', 'stash', 'vendor'].includes(name)) {
+    else if (['character', 'journal', 'pet', 'stash', 'vendor', 'sockets', 'enchant'].includes(name)) {
       this.left = name;
       this.center = null;
-      if (name === 'stash' || name === 'vendor') this.right = true;
+      if (['stash','vendor','sockets','enchant'].includes(name)) this.right = true;
+      if (name === 'enchant') this.enchantItem = this.enchantResult = null;
     } else this.center = name;
     this.arg = arg !== undefined ? arg : this.arg;
     AudioFX.ui();
@@ -208,9 +221,9 @@ export class UI {
     }
     if (name === 'inventory') {
       this.right = false;
-      if (this.left === 'vendor' || this.left === 'stash') this.left = null;
+      if (['vendor','stash','sockets','enchant'].includes(this.left)) this.left = null;
     } else if (this.left === name) {
-      if (name === 'vendor' || name === 'stash') this.right = false;
+      if (['vendor','stash','enchant'].includes(name)) this.right = false;
       this.left = null;
     } else this.center = null;
     this.hideTip();
@@ -254,7 +267,7 @@ export class UI {
       else if (this.mapOpen) this.toggle('map');
       else this.open('menu');
     }
-    for (const name of ['inventory', 'character', 'journal', 'map', 'help']) if (key(name)) this.toggle(name);
+    for (const name of ['inventory', 'character', 'circuit', 'proficiency', 'bonuses', 'journal', 'map', 'help']) if (key(name)) this.toggle(name);
     const use = key('use');
     if (this.center === 'dialog' && (use || confirm)) this.act('trade');
     else if (use && !this.blocking()) g.interactNearest();
@@ -266,7 +279,7 @@ export class UI {
 
   // ── Clicks ────────────────────────────────────────────────────────────────
 
-  act(action) {
+  act(action, button, event) {
     const g = this.game;
     const [verb, a, b] = action.split(':');
     switch (verb) {
@@ -276,17 +289,75 @@ export class UI {
       case 'closeright': this.toggle('inventory'); return;
       case 'zoom': g.view.zoom = Math.max(0.68, Math.min(1.4, g.view.zoom + Number(a) * 0.12)); return;
       case 'slot': g.useSlot(Number(a)); break;
-      case 'cross': this.toggle(g.player && g.player.unspent > 0 ? 'character' : 'help'); return;
+      case 'cross': this.toggle(g.player?.unspent ? 'character' : g.player?.weaponPoints ? 'proficiency' : g.player?.circuitPoints ? 'circuit' : 'help'); return;
+      case 'skill': this.selectedSkill = a; break;
+      case 'train':
+      case 'untrain': g.changeWeaponSkill(a, verb === 'untrain'); break;
+      case 'node': this.circuitSelection = a; break;
+      case 'allocate':
+      case 'refund': g.changePassive(a, verb === 'refund'); break;
       case 'page': this.inv.page = Number(a); break;
-      case 'buy': g.buy(Town.catalogs[a][Number(b)]); break;
+      case 'terminal':
+        if (g.state !== 'town') return;
+        if (this.left === 'stash' && !this.center && a === 'menu') this.closeAll();
+        else if (this.center !== 'terminal') return;
+        if (a === 'stash') return this.open('stash');
+        if (a === 'report' && !Meta.data.campaign.reported) {
+          Meta.data.campaign.reported = true;
+          Meta.save();
+        }
+        return this.open('terminal', a);
+      case 'install':
+        if (this.left === 'sockets') g.installChip(this.socketItem, this.findItem(a));
+        break;
+      case 'eject':
+        if (this.left === 'sockets') g.ejectChip(this.socketItem, Number(a));
+        break;
+      case 'enchant':
+        if (this.left !== 'enchant' || this.center || event?.detail > 1) return;
+        this.enchantResult = g.enchant(this.enchantItem);
+        this.hideTip();
+        break;
+      case 'buy': {
+        if (this.left !== 'vendor' || this.arg.shop !== a || this.inv.held) return;
+        const offer = this.offers.find(o=>o.index === Number(b));
+        if (!offer) return;
+        const rect = button?.getBoundingClientRect();
+        const result = g.buy(offer);
+        this.hideTip();
+        this.refresh();
+        if (result?.item && offer.tag === 'GAMBLE' && rect) {
+          this.showShopTip(this.itemTip(result.item,'bag'), rect.top + rect.height / 2);
+        }
+        return;
+      }
       case 'stat': g.spendStat(a); break;
+      case 'collect':
+      case 'abandon':
+        if(this.left!=='journal'||this.center)return;
+        if(verb==='abandon'&&this.abandonId!==a){
+          this.abandonId=a;
+          break;
+        }
+        if(event?.detail>1)return;
+        this.abandonId=null;
+        resolveQuest(g,a,verb==='abandon');
+        break;
       case 'trade': {
         const npc = this.arg;
+        if(npc?.offer){
+          if(this.center!=='dialog')return;
+          if(acceptQuest(g,npc))this.closeAll();
+          else this.open('journal');
+          return;
+        }
         this.center = null;
-        this.open('vendor', npc);
+        this.open(npc.service || 'vendor', npc);
         return;
       }
       case 'continue': g.continueGame(); return;
+      case 'retire': g.beginRetirement(); return;
+      case 'extract': if (g.freeReturn) g.tryRecall(); return;
       case 'newgame': g.openCreate(); return;
       case 'back': g.cancelCreate(); return;
       case 'cycle': this.cycle(a, Number(b)); return;
@@ -316,13 +387,7 @@ export class UI {
     const p = this.game.player;
     const lists = [p.inventory, Meta.data.stash, Object.values(p.equipment)];
     for (const list of lists) for (const it of list) if (it && it.uid === uid) return it;
-    for (const it of this.previews.values()) if (it.uid === uid) return it;
     return null;
-  }
-
-  preview(base) {
-    if (!this.previews.has(base)) this.previews.set(base, makeItem(base));
-    return this.previews.get(base);
   }
 
   // ── Windows ───────────────────────────────────────────────────────────────
@@ -330,11 +395,12 @@ export class UI {
   refresh() {
     const left = this.el('winleft'), right = this.el('winright'), center = this.el('wincenter');
     if (!left) return;
-    left.hidden = !this.left;
-    right.hidden = !this.right;
+    const full = ['circuit', 'proficiency', 'bonuses'].includes(this.center);
+    left.hidden = !this.left || full;
+    right.hidden = !this.right || full;
     center.hidden = !this.center;
-    if (this.left) left.innerHTML = this.left === 'stash' ? this.inv.stashWindow() : this['w_' + this.left]();
-    if (this.right) right.innerHTML = this.inv.packWindow();
+    if (!left.hidden) left.innerHTML = this.left === 'stash' ? this.inv.stashWindow() : this['w_' + this.left]();
+    if (!right.hidden) right.innerHTML = this.inv.packWindow();
     if (this.center) {
       center.className = this.center === 'dialog' ? 'low' : 'dim';
       center.innerHTML = this['w_' + this.center]();
@@ -346,18 +412,72 @@ export class UI {
     return `<div class="panel ${cls}"><header><span>${esc(title)}</span>${close ? `<button class="x" data-act="${close}">✕</button>` : ''}</header><div class="body">${body}</div></div>`;
   }
 
+  w_bonuses() {
+    return this.frame('Gear & Passive Bonuses', bonusPanel(this.game.player), 'toggle:bonuses', 'bonus-panel');
+  }
+
+  w_sockets() {
+    return this.frame('Chip Sockets', socketPanel(this), 'closeleft', 'socket-panel');
+  }
+
+  w_enchant() {
+    const item = this.enchantItem, result = this.enchantResult;
+    const npc = this.arg;
+    const panel = body => this.frame(esc(npc.name) + ' · Enchanter',
+      `<div class="terminal-link">Gear terminal <b>${item ? 'Linked' : 'Online'}</b></div>${body}`,
+      'closeleft', 'enchanter');
+    if (!item) return panel(`<div class="enchant-intro"><img class="face" src="${npc.portrait}" alt="${esc(npc.name)}">
+      <h3>Choose an item</h3>
+      <p>Click identified gear to link it to the terminal and see the fee. Seize can identify unknown items.</p></div>`);
+    const offer = Enchant.quote(item, this.game.player.level);
+    const rarity = Rarity.of(item);
+    const host = `<div class="socket-host" data-uid="${item.uid}">${itemImg(item)}<div>
+      <small>${rarity} · ${item.chips?.length || 0} / ${Chips.capacity(item)} sockets filled</small>
+      <b style="color:${Rarity.colors[rarity]}">${esc(item.name)}</b></div></div>`;
+    const line = e => `<div class="${e.value < 0 ? 'loss' : 'gain'}">${esc(effectText(e))}</div>`;
+    const messages = {socket:'Added one chip socket.', unchanged:'No change this time.', wipe:'All enchantments erased.'};
+    const last = result ? `<div role="status" class="enchant-result" data-kind="${result.kind}">
+      <small>Last attempt · ${result.fee} Bytes spent</small>
+      ${result.mods ? result.mods.map(line).join('') : messages[result.kind]}</div>` : '';
+    if (!offer) return panel(host + last + '<p>This item cannot be enchanted further.</p>');
+    const { fee } = offer;
+    const current = itemEffects(item).filter(e => !e.chip && (!e.flat || e.value < 0));
+    const gold = Meta.data.gold;
+    return panel(`${host}
+      <h3>Current enchantments${current.length ? ' · ' + current.length : ''}</h3>
+      <div class="enchant-list">${current.map(line).join('') || 'None'}</div>
+      <p class="enchant-warning">Enchanting is a gamble. Each attempt costs Bytes and cannot be undone.</p>
+      <button class="plate" data-act="enchant" ${gold < fee ? 'disabled' : ''}>Enchant · ${fee} Bytes</button>
+      <div class="enchant-wallet">${gold < fee ? `Need ${fee-gold} more Bytes` : `Balance · ${gold} Bytes`}</div>
+      ${last}`);
+  }
+
+  w_proficiency() {
+    const g = this.game;
+    const body = proficiencyPanel(g.player, g.state === 'town', this.selectedSkill);
+    return this.frame('Weapon Proficiency', body, 'toggle:proficiency', 'proficiency');
+  }
+
+  w_circuit() {
+    const g = this.game, town = g.state === 'town';
+    const body = circuitPanel(g.player, town ? 1 : g.run.depth, town, this.circuitSelection, g.floor?.isBossFloor);
+    return this.frame('Passive Circuit', body, 'toggle:circuit', 'circuit');
+  }
+
   w_character() {
     const p = this.game.player;
     p.recompute();
     const stats = Object.entries(STAT_INFO).map(([key, [name, desc]]) => {
       const total = p['total' + key[0].toUpperCase() + key.slice(1)];
       const bonus = total - p[key];
-      return `<li><div><b>${name}</b><small>${desc}</small></div><span>${total}${bonus ? `<em>+${bonus}</em>` : ''}</span>${p.unspent > 0 ? `<button class="plus" data-act="stat:${key}">+</button>` : ''}</li>`;
+      return `<li><div><b>${name}</b><small>${desc}</small></div><span>${total}${bonus ? `<em class="${bonus<0?'penalty':''}">${signedFlat(bonus)}</em>` : ''}</span>${p.unspent > 0 ? `<button class="plus" data-act="stat:${key}">+</button>` : ''}</li>`;
     }).join('');
     const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
     return this.frame(p.name, `
       <div class="who"><img src="${heroPortrait(p)}" alt=""><div><b>Level ${p.level} Citizen</b><span>Experience ${p.xp} / ${p.xpNext}</span><div class="gauge xp"><i style="width:${(100 * p.xp) / p.xpNext}%"></i></div></div></div>
       ${p.unspent > 0 ? `<p class="points">${p.unspent} stat point${p.unspent > 1 ? 's' : ''} to spend</p>` : ''}
+      <button class="circuit-link" data-act="toggle:circuit">Passive Circuit (P) <b>${p.circuitPoints} available</b></button>
+      <button class="circuit-link weapon-link" data-act="toggle:proficiency">Weapon Proficiency (K) <b>${p.weaponPoints} available</b></button>
       <ul class="stats">${stats}</ul>
       <dl>${row('Integrity', Math.ceil(p.hp) + ' / ' + p.maxHp)}${row('Prana', Math.floor(p.mana) + ' / ' + p.maxMana)}${row('Damage', p.wpn.power)}${row('Attacks / sec', p.wpn.speed.toFixed(2))}${row('Accuracy', Math.round(p.wpn.accuracy) + '%')}${row('Armour', p.armor)}${row('Critical', p.critChance.toFixed(1) + '%')}${row('Dodge', p.dodge.toFixed(1) + '%')}</dl>`, 'closeleft');
   }
@@ -370,43 +490,128 @@ export class UI {
       <p class="story">${esc(pet.name)} follows you into the Rift and attacks whatever gets close. When badly hurt it flees to recover, then returns. It grows as you level up.</p>`, 'closeleft');
   }
 
+  w_terminal() {
+    const {depth, sealed} = Meta.data.campaign;
+    const report = this.arg === 'report';
+    const message = sealed
+      ? `The UAEC broke through on <b>floor ${depth}</b>. You took down Commander Voss and sealed the breach. The channel’s quiet again.`
+      : `I intercepted a UAEC transmission. They breached Neo Tokyo on <b>floor ${depth}</b>. Commander Voss is there with his troops. Take him out and seal the breach.`;
+    return this.frame('Citizen Terminal', `
+      <div class="comms">
+        <div class="comms-photo"><img src="assets/portraits/outer-3685.png" alt="Firestorm"></div>
+        <div><small>Outer Citizen #3685</small><h3>Firestorm</h3>
+          <p>${report ? message : sealed ? 'Your stash is online. I’ve got the final report on the breach.' : 'Your stash is online. I’ve also got a fix on the UAEC breach.'}</p>
+        </div>
+      </div>
+      <div class="comms-actions">
+        <button data-act="terminal:stash">Store equipment</button>
+        ${report ? '<button data-act="terminal:menu">Back to menu</button>' : '<button data-act="terminal:report">View breach report</button>'}
+      </div>`, 'close', 'citizen-terminal');
+  }
+
+  visitorDialog(n){
+    const q=n.offer,index=n.guestIndex;
+    const sheet=Math.floor(index/(GRID*GRID));
+    const xy=[index%GRID,Math.floor(index/GRID)%GRID].map(v=>100*v/(GRID-1)+'%').join(' ');
+    const active=Meta.data.quests.active.find(job=>job.kind===q.kind);
+    const request={
+      hunt:'Monsters keep cutting our supply line. Clear a route for my crew.',
+      boss:'My last scout barely escaped. I need someone to finish the job.',
+      find:'I lost a data cartridge in the Rift. Look for its gold signal and bring it back.'
+    }[q.kind];
+    return `<div class="panel talk visitor">
+      <div class="face" style="background:url(assets/portraits/guests/${sheet}.png) ${xy} / ${GRID*100}% ${GRID*100}%"></div>
+      <div class="words"><h3>${esc(n.name)} <small>${esc(kinds[q.kind])}</small></h3>
+      <p>“${request}”</p>
+      <p class="job-goal">Floor ${q.floor} · ${esc(jobText(q))}</p>
+      <p>${q.bytes} Bytes and ${q.xp} XP · Claim in town from your Journal.</p>
+      ${q.taken?'<p>You already took this job.</p>':active?'<p>Finish or abandon your current '+kinds[q.kind].toLowerCase()+' first.</p>':''}
+      <div class="choices"><button class="plate" data-act="trade">${active||q.taken?'Open Journal':'Accept quest'}</button>
+      <button class="plate" data-act="close">Leave</button></div></div></div>`;
+  }
+
+  pubJournal(){
+    const inTown=this.game.state==='town';
+    const {active,paid}=Meta.data.quests || {active:[],paid:0};
+    return `<section class="pub-jobs"><h3>Angie’s Pub <small>${paid} completed</small></h3>
+      ${active.length?active.map(q=>{
+        const ready=done(q);
+        return `<div class="job-card">
+          <small>Citizen #${esc(q.citizen)} · ${kinds[q.kind]} · Floor ${q.floor}</small>
+          <b>${esc(jobText(q))} ${q.kind==='hunt'?'· '+tally(q):''}</b>
+          <span>${q.bytes} Bytes · ${q.xp} XP</span>
+          ${ready ? inTown?`<button class="plate" data-act="collect:${esc(q.id)}">Claim reward</button>`
+            :'<p class="job-goal">Complete · Return to town to claim</p>'
+            : inTown?`<button class="abandon" data-act="abandon:${esc(q.id)}">${this.abandonId===q.id?'Confirm abandon':'Abandon'}</button>`
+              :this.game.run.depth>q.floor?'<p>Revisit this floor next dive.</p>':''}
+        </div>`;
+      }).join(''):'<p class="story">Meet the three visiting Citizens at Angie’s. They offer a hunt, a bounty and a recovery quest each time you return from the Rift.</p>'}
+    </section>`;
+  }
+
   w_journal() {
     const d = Meta.data;
+    const mission = d.campaign, traced = Meta.breachKnown;
+    const inBreach = this.game.floor?.isBreach;
+    const depth = this.game.state === 'run' ? this.game.run.depth : Math.max(1, d.deepest);
+    const floors = [...new Set([...Object.values(Rarity.unlock),depth,20,30])].sort((a,b)=>a-b);
+    const odds = floors.map(floor=>{
+      const row = Rarity.odds(floor);
+      return `<tr class="${floor===depth?'current':''}"><th>${floor}</th>${Rarity.tiers.map(tier=>`<td>${row[tier]?row[tier]+'%':'—'}</td>`).join('')}</tr>`;
+    }).join('');
     return this.frame('Journal', `
-      <h3>The Gatekeeper</h3>
-      <p class="story">A rift has opened beneath the Citadel's edge. Something called <b>Gatekeeper Null</b> waits on level ${CONFIG.QUEST_BOSS_DEPTH}. Find it and put it down.</p>
-      <p class="quest ${d.questBossSlain ? 'done' : ''}">${d.questBossSlain ? '✔ Gatekeeper Null has fallen. The Rift goes on.' : '◇ Defeat Gatekeeper Null'}</p>
+      ${this.pubJournal()}
+      <div class="dispatch">
+        <img src="assets/portraits/citizen-3825.png" alt="">
+        <h3>UAEC Infiltration</h3><small>The Whisperer · Angie’s Pub</small>
+        <p>${mission.sealed ? '“Voss is dead. The last UAEC convoy just vanished from the grid. Neo Tokyo is safe. The next round is on me.”'
+          : '“I heard a UAEC squad checking in on a dead Citizen’s channel. They’re coming through the Rift. Find where they’re getting in and take out their commander.”'}</p>
+      </div>
+      <ol class="mission-steps">
+        <li class="${traced?'done':''}">${mission.reported ? 'Read Firestorm’s breach report' : 'Trace the signal on floor '+CONFIG.TRACE_DEPTH+(traced?'':' or ask Firestorm at the Rift Lab terminal')}</li>
+        <li class="${mission.found?'done':''}">Find the infiltration point${traced?' · Floor '+mission.depth:' below floor '+CONFIG.TRACE_DEPTH}</li>
+        <li class="${mission.sealed?'done':''}">Defeat UAEC Commander Voss</li>
+      </ol>
+      ${mission.sealed ? (this.game.canRetire ? '<button class="plate retire" data-act="retire">Retire &amp; Create a Citizen</button>'
+        : '<p class="quest">Return to the district to retire or keep exploring.'+(this.game.freeReturn?' Press T for a free return.':'')+'</p>')
+        : inBreach ? '<p class="quest">Follow the gold arrows through the garrison to the command post. Dodge when the red beam locks on.</p>' : ''}
       <dl><dt>Deepest level</dt><dd>${d.deepest}</dd><dt>Dives</dt><dd>${d.dives}</dd><dt>Monsters slain</dt><dd>${d.kills + (this.game.state === 'run' ? this.game.run.kills : 0)}</dd></dl>
-      <h3>Neo Tokyo</h3>
-      <p class="story">While bodies slept in cryopods beneath shuttered speakeasies, minds were uploaded into a city of pure code. The UAEC would see it destroyed, and now something in the Rift is eating at it from below.</p>`, 'closeleft');
+      <h3>Equipment drops <small>${this.game.state==='run'?'Current':'Deepest'} floor ${depth}</small></h3>
+      <table class="loot-odds"><thead><tr><th>Floor</th>${Rarity.tiers.map(tier=>`<th style="color:${Rarity.colors[tier]}">${tier}</th>`).join('')}</tr></thead><tbody>${odds}</tbody></table>
+      <p class="story">Epic gear rolls at least two modifiers, Legendary three. Unidentified gear in these tiers can roll up to ten. Each roll has a ${Circuit.negativeChance*100}% chance to be a penalty.</p>
+      ${d.retired.length ? '<h3>Retired Citizens</h3>'+d.retired.map(c=>`<p class="story">${esc(c.name)} · Level ${c.level} · Sealed floor ${c.depth} in ${c.dives} dives</p>`).join('') : ''}`, 'closeleft', 'journal');
   }
 
   w_vendor() {
-    const npc = this.arg;
-    const info = Town.vendorInfo[npc.shop];
-    const rows = Town.catalogs[npc.shop].map((entry, i) => {
-      const gear = entry.tag === 'GEAR' ? this.preview(entry.base) : null;
-      const name = gear ? gear.name : entry.name;
-      const desc = gear ? describe(gear) : entry.desc;
-      const poor = Meta.data.gold < entry.price;
-      return `<button class="ware ${gear && gear.slot === 'weapon' ? 'arm' : ''}" data-act="buy:${npc.shop}:${i}" ${gear ? `data-uid="${gear.uid}" data-where="shop"` : ''}>
-        ${itemImg(gear || entry.icon)}<span><b>${esc(name)}</b><small>${esc(desc)}</small></span><em class="${poor ? 'poor' : ''}">${entry.price} B</em></button>`;
-    }).join('');
-    return this.frame(info.title, `<div class="wares">${rows}</div><div class="foot"><span class="gold">${Meta.data.gold} Bytes</span><span>Click to buy</span></div>`, 'closeleft');
+    const shop = this.arg.shop;
+    this.offers = Town.stock(shop, this.game.player);
+    const panel = shopPanel(shop, this.offers, this.game.player.level);
+    const note = shop === 'oracle' ? '<p class="story">Hover over unidentified gear for a quote. Right-click it to pay and reveal its effects.</p>' : '';
+    return this.frame(Town.vendorInfo[shop].title, panel + note, 'closeleft');
   }
 
   w_dialog() {
     const n = this.arg;
-    return `<div class="panel talk"><img class="face" src="assets/portraits/${n.id}.png" alt=""><div class="words">
-      <h3>${esc(n.name)} <small>${esc(n.title)}</small></h3>${n.lines.map((l) => `<p>“${esc(l)}”</p>`).join('')}
-      <div class="choices"><button class="plate" data-act="trade">Trade</button><button class="plate" data-act="close">Farewell</button></div></div></div>`;
+    if(n.offer)return this.visitorDialog(n);
+    const report = n.id==='angie' && this.game.canRetire;
+    const lines = n.id !== 'angie' ? n.lines : report
+      ? ['The breach is sealed. You’ve earned a little peace.', 'Ready to retire, or are you heading back down?']
+      : [Meta.breachKnown
+        ? 'We traced Voss to floor ' + Meta.data.campaign.depth + '. Expect heavy resistance.'
+        : 'The UAEC is coming through the Rift. Ask Firestorm at the Rift Lab terminal, or trace their signal on floor ' + CONFIG.TRACE_DEPTH + '.', 'The Citizens by the booths have work for you. Check your Journal for payment when you get back.'];
+    const id = n.citizen && n.name !== 'Citizen #' + n.citizen ? ' · Citizen #' + n.citizen : '';
+    return `<div class="panel talk"><img class="face" src="${n.portrait}" alt=""><div class="words">
+      <h3>${esc(n.name)} <small>${esc(n.title + id)}</small></h3>${lines.map((l) => `<p>“${esc(l)}”</p>`).join('')}
+      <div class="choices"><button class="plate" data-act="trade">${n.service === 'enchant' ? 'Enchant' : 'Trade'}</button>${report?'<button class="plate" data-act="retire">Retire</button>':''}<button class="plate" data-act="close">Farewell</button></div></div></div>`;
   }
 
   w_help() {
     const rows = [
-      ['Left-click', 'Walk, attack, talk, pick up'], ['Hold left', 'Move and attack in the Rift'], ['Shift + hold left', 'Attack in place toward the cursor'],
+      ['Left-click', 'Walk, attack, talk, pick up'], ['Hold Shift', 'Sprint while moving'], ['Hold left', 'Move and attack in the Rift'], ['Ctrl + hold left', 'Attack in place toward the cursor'],
       ['Right-click / X', 'Prana Burst'], ['Pack: click / drag', 'Move items around'], ['Pack: right-click', 'Wear, sell or store'], ['W A S D', 'Walk'], ['Space / Z', 'Hold to attack repeatedly'], ['1 or Q', 'Health potion'], ['2', 'Prana vial'],
-      ['3 or T', 'Town portal scroll'], ['E', 'Talk / use'], ['I  C  J', 'Pack, character, journal'], ['M', 'Map'], ['Mouse wheel', 'Zoom'], ['Esc', 'Close / menu'],
+      ['3 or T', 'Town portal scroll'], ['E', 'Talk / use'], ['I  C  J', 'Pack, character, journal'], ['P', 'Passive Circuit and loot odds'], ['K', 'Weapon Proficiency'], ['G', 'Gear bonuses and penalties'], ['M', 'Map'], ['Mouse wheel', 'Zoom'], ['Esc', 'Close / menu'],
+      ['Chip sockets', 'Select gear to install or eject a chip'],
+      ['Enchant gear', 'Visit Thrasher in the Rift Lab'],
     ];
     return this.frame('How to Play', `<dl class="keys">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
       <p class="story">Walk into a stairwell to descend. Dying loses everything in your pack, but you keep your levels, worn gear, stash and Bytes.</p>`, 'close', 'mid');
@@ -421,35 +626,84 @@ export class UI {
   }
 
   w_confirmquit() {
-    return this.frame('Leave the Rift?', `<p class="story">This dive is not saved. Everything since you left Angie's, including loot and experience, will be lost.</p>
+    return this.frame('Leave the Rift?', `<p class="story">This dive is not saved. Everything since you left the district, including loot and experience, will be lost.</p>
       <div class="menu"><button class="plate" data-act="close">Keep Playing</button><button class="plate" data-act="quitnow">Quit Anyway</button></div>`, 'close', 'small');
   }
 
   w_replace() {
     const c = Meta.data.character;
+    if (this.game.retiring) return this.frame('Retire ' + c.name + '?', `
+      <p class="story">Your name, level and victory will stay in the Journal. Your next Citizen starts at level 1 with a fresh stash, starter gear and 50 Bytes. Your current gear and Bytes won’t carry over.</p>
+      <div class="menu"><button class="plate" data-act="close">Keep Editing</button><button class="plate" data-act="replace">Retire &amp; Start New Game</button></div>`, 'close', 'mid');
     return this.frame('Replace your hero?', `<p class="story">Starting over replaces <b>${esc(c.name || 'Citizen')}</b> (level ${c.level}), along with the stash and Bytes.</p>
       <div class="menu"><button class="plate" data-act="close">Keep My Hero</button><button class="plate" data-act="replace">Start Over</button></div>`, 'close', 'small');
+  }
+
+  w_savefailed() {
+    return this.frame('Could not save', '<p class="story">Your current Citizen is still active. Check your browser storage and try again.</p>', 'close', 'small');
+  }
+
+  w_victory() {
+    return this.frame('The breach is sealed', `
+      <div class="dispatch"><img src="assets/portraits/citizen-3825.png" alt="">
+        <h3>Commander Voss has fallen</h3><small>Floor ${this.game.run.depth} · Transmission from The Whisperer</small>
+        <p>“That channel just went silent. Every stolen Citizen ID is offline. You got them out of Neo Tokyo.”</p>
+      </div>
+      <p class="story">You can retire in the district or continue into the Rift. Pick up your loot before leaving. Press T for a free return from this floor.</p>
+      <div class="menu"><button class="plate" data-act="close">Stay &amp; Collect Loot</button><button class="plate" data-act="extract">Return to the Rift Lab</button></div>`, 'close', 'mid');
   }
 
   w_death() {
     const run = this.game.run;
     return this.frame('Signal Lost', `<p class="story">You fell on level ${run.depth} after destroying ${run.kills} corrupted thing${run.kills === 1 ? '' : 's'}.</p>
       <p class="story">Your pack is gone. Your levels, worn gear, stash and Bytes remain.</p>
-      <div class="menu"><button class="plate" data-act="wake">Wake at Angie's</button></div>`, null, 'small death');
+      <div class="menu"><button class="plate" data-act="wake">Wake in the Rift Lab</button></div>`, null, 'small death');
   }
 
   // ── Title and character creation ──────────────────────────────────────────
 
   renderTitle() {
+    const title = this.el('title');
     const c = Meta.hasCharacter() ? Meta.data.character : null;
-    this.el('title').innerHTML = `
-      <div class="logo"><div class="gem"></div><h1>NEOTOKYO</h1><h2>Depth Protocol</h2></div>
-      <nav>
-        ${c ? `<button class="plate big" data-act="continue">Continue Game<small>${esc(c.name || 'Citizen')}, level ${c.level}</small></button>` : ''}
-        <button class="plate big" data-act="newgame">New Game</button>
-        <button class="plate big" data-act="toggle:help">How to Play</button>
-        <button class="plate big" data-act="sound">Sound: ${AudioFX.enabled ? 'On' : 'Off'}</button>
-      </nav>`;
+    const soundFocused = document.activeElement === title.querySelector('[data-act="sound"]');
+    title.innerHTML = `
+      <div class="title-stack">
+        <header>
+          <img src="assets/neo/monogram.png" alt="" class="title-seal">
+          <h1 aria-label="NeoTokyo">
+            <svg viewBox="0 0 613 84" fill="currentColor" aria-hidden="true">
+              <g transform="translate(14 2) skewX(-9)" fill-rule="evenodd">
+                <path d="M0 80V0h19l31 43V0h21v80H52L21 37v43Z"/>
+                <path d="M78 0h68l-9 18h-37v13h35v17h-35v14h46l-9 18H78Z"/>
+                <path id="title-o" d="M149 15l15-15h57v65l-15 15h-57Zm22 9v38h22l6-6V18h-22Z"/>
+                <path d="M228 0h75l-8 19h-22v61h-22V19h-23Z"/>
+                <use href="#title-o" x="155"/>
+                <path d="M383 0h22v30h6l19-30h25l-26 39 26 41h-26l-18-31h-6v31h-22Z"/>
+                <path d="M457 0h25l13 29 15-29h24l-28 51v29h-23V51Z"/>
+                <use href="#title-o" x="384"/>
+              </g>
+            </svg>
+          </h1>
+          <h2>Depth Protocol</h2>
+        </header>
+        <nav aria-label="Main menu">
+          ${c ? `<button data-act="continue">Continue Game<small>${esc(c.name || 'Citizen')} &nbsp; / &nbsp; Lv. ${c.level}</small></button>` : ''}
+          <button data-act="newgame">New Game</button>
+          <button data-act="toggle:help">How to Play</button>
+        </nav>
+      </div>
+      <button data-act="sound" aria-pressed="${AudioFX.enabled}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M3 9h4l5-5v16l-5-5H3Z" fill="currentColor"/>
+          <path d="${AudioFX.enabled ? 'M16 8q4 4 0 8M19 5q7 7 0 14' : 'M16 9l6 6m0-6-6 6'}"/>
+        </svg>
+        Sound ${AudioFX.enabled ? 'On' : 'Off'}
+      </button>`;
+    if (soundFocused) title.querySelector('[data-act="sound"]').focus();
+    // Let focused menu buttons handle activation before the game key bindings.
+    title.onkeydown = e => {
+      if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+    };
   }
 
   renderCreate() {
@@ -457,7 +711,7 @@ export class UI {
     const row = (key, label, value) => `<div class="option"><label>${label}</label><button class="arrow" data-act="cycle:${key}:-1">◀</button><span>${value}</span><button class="arrow" data-act="cycle:${key}:1">▶</button></div>`;
     const swatch = (c) => `<i class="swatch" style="background:${c}"></i>`;
     this.el('create').innerHTML = `
-      <div class="panel creator"><header><span>New Citizen</span></header><div class="body">
+      <div class="panel creator"><header><span>${this.game.retiring ? 'Choose Your Successor' : 'New Citizen'}</span></header><div class="body">
         <div class="field"><label for="heroname">Name</label><input id="heroname" maxlength="16" value="${esc(this.createName)}" spellcheck="false" autocomplete="off"></div>
         ${row('skin', 'Skin', swatch(SKINS[a.skin]))}
         ${row('hair', 'Hair', HAIR_NAMES[a.hair])}
@@ -465,7 +719,7 @@ export class UI {
         ${row('outfit', 'Clothes', swatch(OUTFITS[a.outfit]))}
         ${row('pet', 'Companion', PET_TYPES[a.pet].name)}
         <div class="field"><label for="petname">Pet name</label><input id="petname" maxlength="14" value="${esc(this.petName)}" placeholder="${PET_TYPES[a.pet].defaultName}" spellcheck="false" autocomplete="off"></div>
-        <div class="menu"><button class="plate" data-act="begin">Enter the City</button><button class="plate" data-act="back">Back</button></div>
+        <div class="menu"><button class="plate" data-act="begin">${this.game.retiring?'Review Retirement':'Enter the City'}</button><button class="plate" data-act="back">${this.game.retiring?'Cancel Retirement':'Back'}</button></div>
       </div></div>
       <div class="turner"><button class="arrow" data-act="turn:-1" data-tip="Turn">⟲</button><button class="arrow" data-act="turn:1" data-tip="Turn">⟳</button></div>`;
   }
@@ -487,56 +741,144 @@ export class UI {
 
   moveTip(e) {
     if (this.inv.held) return this.hideTip();
-    const t = e.target.closest ? e.target.closest('[data-uid],[data-tip]') : null;
-    const tip = this.el('tooltip');
+    const t = e.target.closest ? e.target.closest('[data-uid],[data-tip],[data-offer]') : null;
     if (!t) return this.hideTip();
+    if (t.hasAttribute('data-offer')) {
+      const offer = this.offers.find(o=>o.index === Number(t.dataset.offer));
+      if (!offer) return this.hideTip();
+      return this.showShopTip(offerTip(offer,this), e.clientY);
+    }
     const item = t.dataset.uid ? this.findItem(t.dataset.uid) : null;
     const html = item ? this.itemTip(item, t.dataset.where || '') : t.dataset.tip ? `<p>${esc(t.dataset.tip)}</p>` : '';
     if (!html) return this.hideTip();
+    this.dropTip = null;
+    this.showTip(html, e.clientX, e.clientY, !!item);
+  }
+
+  showShopTip(html, y) {
+    this.dropTip = null;
+    this.showTip(html, this.el('winleft').getBoundingClientRect().right, y, true);
+  }
+
+  updateDropTip() {
+    const g = this.game, mouse = Input.mouse;
+    const drop = g.hover?.type === 'pickup' ? g.hover.ref : null;
+    if (!drop?.item || drop.dead || !mouse.inside || this.mapOpen || this.inv.held || this.blocking()) {
+      if (this.dropTip) this.hideTip();
+      return;
+    }
+    // The world is picked every frame, even with a stationary pointer.
+    if (this.dropTip?.drop !== drop || this.dropTip.level !== g.player.level) {
+      this.dropTip = { drop, level: g.player.level, html: this.itemTip(drop.item, 'ground') };
+    }
+    const hover = this.dropTip;
+    const label = g.view.pickupLabels.find(l => l.ref === drop);
+    const labelX = label && Math.round(label.x);
+    if (hover.x === mouse.x && hover.y === mouse.y && hover.scale === this.scale && hover.labelX === labelX) return;
+    hover.x = mouse.x;
+    hover.y = mouse.y;
+    hover.scale = this.scale;
+    hover.labelX = labelX;
+    this.showTip(hover.html, mouse.x, mouse.y, true, label);
+  }
+
+  showTip(html, clientX, clientY, gear, label) {
+    const tip = this.el('tooltip');
     if (tip._html !== html) {
       tip.innerHTML = html;
       tip._html = html;
+      tip.classList.toggle('gear-tip', gear);
     }
     tip.hidden = false;
     const w = window.innerWidth / this.scale, h = window.innerHeight / this.scale;
-    const x = e.clientX / this.scale, y = e.clientY / this.scale;
-    const tw = tip.offsetWidth, th = tip.offsetHeight;
-    tip.style.left = Math.max(4, x + 18 + tw > w ? x - tw - 14 : x + 18) + 'px';
+    const x = clientX / this.scale, y = clientY / this.scale;
+    const fit = Math.min(1, (h - 8) / tip.offsetHeight, (w - 8) / tip.offsetWidth);
+    const tw = tip.offsetWidth * fit, th = tip.offsetHeight * fit;
+    tip.style.transform = fit < 1 ? `scale(${fit})` : '';
+    // Keep the drop and its name visible. Prefer the side away from the player.
+    const before = label ? Math.min(x, (label.x - label.w / 2) / this.scale) : x;
+    const after = label ? Math.max(x, (label.x + label.w / 2) / this.scale) : x;
+    const left = after + 18 + tw > w || (label && label.x < window.innerWidth / 2 && before > tw + 18);
+    tip.style.left = Math.max(4, Math.min(w - tw - 4, left ? before - tw - 14 : after + 18)) + 'px';
     tip.style.top = Math.max(4, Math.min(h - th - 4, y - th / 2)) + 'px';
   }
 
   hideTip() {
+    this.dropTip = null;
     const tip = this.el('tooltip');
     if (tip) tip.hidden = true;
   }
 
-  itemTip(item, where) {
+  itemTip(item, where, price) {
+    if (Chips.isChip(item)) return chipTip(item, where, price, this);
     const p = this.game.player;
     const kind = item.slot === 'weapon' ? (item.identified ? (item.kind === 'ranged' ? 'Ranged weapon' : 'Melee weapon') : 'Weapon')
       : { armor: 'Top', pants: 'Pants', helm: 'Headgear', accessory: 'Charm' }[item.slot];
     const size = Bag.size(item);
-    const lines = [`<h4 style="color:${itemColor(item)}">${esc(item.name)}</h4><small>${kind} · takes ${size.w} × ${size.h}</small>`];
-    if (!item.identified) lines.push('<p class="bad">Unidentified. Nyx can read it.</p>');
-    else {
-      if (item.slot === 'weapon') lines.push(`<p>Damage <b>${item.power}</b></p><p>Attacks per second <b>${item.speed.toFixed(2)}</b></p><p>Time per attack <b>${attackInterval(item.speed).toFixed(2)} s</b></p><p>Accuracy <b>${item.accuracy}%</b></p>`);
-      if (GUN_EFFECTS[item.art]?.tip) lines.push(`<p class="good">${esc(GUN_EFFECTS[item.art].tip)}</p>`);
+    const tier = Rarity.info(item);
+    const effects = itemEffects(item);
+    const total = effects.length ? ` · ${effects.length} effect${effects.length === 1 ? '' : 's'}` : '';
+    const lines = [`<h4 style="color:${tier.color}">${esc(item.name)}</h4><small><b style="color:${tier.color}">${tier.name}</b> · ${kind} · ${size.w} × ${size.h}${total}</small>`];
+    const atOracle = this.left === 'vendor' && this.arg?.shop === 'oracle';
+    if (!item.identified) {
+      const cost = Town.identificationCost(item);
+      lines.push('<p>Seize can reveal this item’s hidden effects.</p>');
+      lines.push(`<p class="identify-fee">Identification <b>${cost.toLocaleString('en-US')} Bytes</b></p>`);
+      const shortfall = cost - Meta.data.gold;
+      if (atOracle && shortfall > 0) lines.push(`<p class="bad">Need ${shortfall} more ${shortfall === 1 ? 'Byte' : 'Bytes'}</p>`);
+    } else {
+      const count = tier.count == null ? '' : ' · ' + tier.count + ' of ' + tier.population.toLocaleString('en-US') + ' ' + tier.source;
+      if (!item.starter && item.prefix !== 'Legendary') lines.push(`<small>Drops from floor ${tier.minDepth}${count}</small>`);
+      if (item.slot === 'weapon') {
+        const active = item.uid === p.equipment.weapon?.uid && p.canEquip(item);
+        const speed = active ? p.wpn.speed : item.speed;
+        const training = Proficiency.bonuses(item, p.weaponRanks, p.level);
+        lines.push(`<p class="weapon-classes">${esc(weaponClasses(item))}</p>`);
+        lines.push(`<p>Damage <b>${active ? p.wpn.power : item.power}</b></p><p>Attacks per second <b>${speed.toFixed(2)}</b>${speed !== item.speed ? ' (' + item.speed.toFixed(2) + ' base)' : ''}</p><p>Time per attack <b>${attackInterval(speed).toFixed(2)} s</b></p><p>Accuracy <b>${active ? +p.wpn.accuracy.toFixed(2) : item.accuracy}%</b></p>`);
+        if (Object.values(training).some(Boolean)) lines.push(`<p class="weapon-bonus">${active ? 'Training included' : 'Training if equipped'} · ${esc(Proficiency.describe(training))}</p>`);
+        const capstones = Proficiency.capstones(item,p.weaponRanks,p.level);
+        for (const id of Object.keys(capstones)) {
+          lines.push(`<p class="weapon-classes">◆ ${Proficiency.skills[id].name} · ${Proficiency.skills[id].effect}</p>`);
+        }
+        const gun = GUN_EFFECTS[item.art];
+        if (gun?.tip) {
+          const tip = capstones.scatter ? 'Fires ten pellets in a fan.' : capstones.piercing && gun.pierce ?
+            'Pierces up to ' + (gun.pierce + 3) + ' enemies in a line.' : gun.tip;
+          lines.push(`<p class="good">${esc(tip)}</p>`);
+        }
+      }
       if (item.slot === 'pants' && item.starter) lines.push('<p>Matching pants from your original outfit. Its bonuses stay on the top.</p>');
-      if (item.armor) lines.push(`<p>Armour <b>${item.armor}</b></p>`);
-      if (item.hp) lines.push(`<p class="good">+${item.hp} Integrity</p>`);
-      for (const k of Object.keys(STAT_INFO)) if (item[k]) lines.push(`<p class="good">+${item[k]} ${STAT_INFO[k][0]}</p>`);
+      lines.push(modifierList(item, effects));
+      const sockets = Chips.capacity(item);
+      if (sockets) {
+        const used = item.chips?.length || 0;
+        lines.push(`<small class="socket-tip">Chip sockets · ${used} / ${sockets} filled</small>`);
+      }
       const have = p.statsForReq();
       for (const [k, v] of Object.entries(item.req || {})) if (v) lines.push(`<p class="${have[k] >= v ? '' : 'bad'}">Requires ${v} ${STAT_INFO[k][0]}</p>`);
       const worn = p.equipment[item.slot];
       if (worn && worn.uid !== item.uid) lines.push(`<p class="compare">Wearing: ${esc(describe(worn))}</p>`);
     }
+    if (where === 'shop') {
+      const short = price > Meta.data.gold;
+      lines.push(`<footer><span class="${short?'bad':''}">${short?'Not enough Bytes':'Click to buy'}</span><span>${price.toLocaleString('en-US')} Bytes</span></footer>`);
+      return lines.join('');
+    }
     let note = '';
     if (where === 'bag') {
       if (this.left === 'stash') note = 'Right-click to stash';
-      else if (this.left === 'vendor') note = this.arg.shop === 'oracle' && !item.identified ? `Right-click to identify (${CONFIG.IDENTIFY_COST} B)` : `Right-click to sell for ${Town.sellValue(item)} B`;
-      else if (item.identified) note = p.canEquip(item) ? 'Right-click to wear' : 'Your stats are too low';
+      else if (this.left === 'vendor') note = item.chips?.length ? 'Eject chips before selling' :
+        atOracle && !item.identified ? 'Right-click to identify' : `Right-click to sell for ${Town.sellValue(item)} B`;
+      else if (item.identified) note = p.equipBlocker(item) || 'Right-click to wear';
     } else if (where === 'worn') note = 'Right-click to take off';
     else if (where === 'stash') note = 'Right-click to take';
-    lines.push(`<footer><span>${note}</span><span>${item.value} B</span></footer>`);
+    else if (where === 'ground') note = 'Click to pick up';
+    if (this.left === 'enchant' && (where === 'bag' || where === 'worn')) {
+      note = item.identified ? 'Click to select for enchanting' : 'Ask Seize to identify it first';
+    }
+    const value = where === 'bag' && this.left === 'vendor' ? '' :
+      item.identified ? item.value + ' B' : 'Sells for ' + Town.sellValue(item) + ' B';
+    lines.push(`<footer><span>${esc(note)}</span><span>${value}</span></footer>`);
     return lines.join('');
   }
 
@@ -578,6 +920,7 @@ export class UI {
 
   update(dt) {
     const g = this.game;
+    this.updateDropTip();
     const cursor = g.hover ? (g.hover.type === 'enemy' ? 'attack' : g.hover.type === 'npc' ? 'talk' : 'use') : '';
     this.set('cursor', cursor, (v) => (this.canvas.dataset.cursor = v));
     if (g.state === 'death') {
@@ -590,7 +933,7 @@ export class UI {
     const p = g.player, pet = g.pet;
 
     // The hem or trousers may finish loading while the pack is already open.
-    // Change only the figure so dragging and the shop scroll position survive.
+    // Change only the figure so dragging and hovering over stock survive.
     if (this.right && this.dollKey !== g.view.heroKey) {
       this.dollKey = g.view.heroKey;
       const image = this.el('winright').querySelector('.figure');
@@ -612,27 +955,44 @@ export class UI {
     this.text('lvl', 'Level ' + p.level);
     this.text('petstate', pet.fleeing ? 'Fleeing' : pet.fighting ? 'Fighting' : pet.name);
 
-    const counts = { 1: p.potions, 2: p.pranaVials, 3: p.recallScrolls };
+    const counts = { 1: p.potions, 2: p.pranaVials, 3: g.freeReturn ? '∞' : p.recallScrolls };
     for (const [n, count] of Object.entries(counts)) {
       this.set('hot' + n, count, (v) => {
         const h = this.el('hot' + n);
         h.querySelector('b').textContent = v;
         h.classList.toggle('none', !v);
+        if (n === '3') h.dataset.tip = g.freeReturn ? 'Free return to the lab (3 or T)' : 'Town Scroll (3 or T)';
       });
     }
 
-    const cool = Math.round((p.spellCd / CONFIG.SPELL_COOLDOWN) * 100);
+    const cool = Math.round((p.spellCd / p.burstCooldown) * 100);
     this.set('cool', cool, (v) => (this.el('spell').querySelector('i').style.height = Math.min(100, v) + '%'));
     this.set('nomana', p.mana < CONFIG.SPELL_COST, (v) => this.el('spell').classList.toggle('none', v));
-    this.set('unspent', p.unspent > 0, (v) => {
-      this.el('cross').classList.toggle('levelup', v);
-      this.el('crosstext').textContent = v ? 'Level Up!' : 'View Help';
+    this.set('unspent', p.unspent ? 'Level Up!' : p.weaponPoints ? 'Skills (K)' : p.circuitPoints ? 'Passives (P)' : 'View Help', (v) => {
+      this.el('cross').classList.toggle('levelup', v !== 'View Help');
+      this.el('crosstext').textContent = v;
     });
 
-    this.text('gold', Meta.data.gold + ' B');
+    this.text('gold', Meta.data.gold + ' Bytes');
+    const mission = Meta.data.campaign;
+    const objective = mission.sealed ? (g.canRetire ? 'Retirement available' : g.freeReturn ? 'Free return · T' : 'Breach sealed')
+      : g.floor?.isBreach ? 'Defeat Commander Voss'
+      : Meta.breachKnown ? 'Breach on floor ' + mission.depth
+      : 'Trace signal · Floor ' + CONFIG.TRACE_DEPTH;
+    this.text('objective', objective);
+    const jobs=Meta.data.quests?.active || [];
+    const ready=jobs.filter(done).length;
+    const task=jobs.find(q=>!done(q) && q.floor===g.run.depth);
+    const next=jobs.filter(q=>!done(q) && q.floor>g.run.depth).sort((a,b)=>a.floor-b.floor)[0];
+    const hint=g.state==='town' ? (ready?'Claim rewards · '+ready:jobs.length?'Pub quests · '+jobs.length:'Quests at Angie’s')
+      :task ? (task.kind==='hunt'?'Hunt · '+tally(task):jobText(task))
+      :next?'Next quest · Floor '+next.floor:ready?'Return for rewards':jobs.length?'Revisit next dive':'';
+    this.text('pub-progress',hint);
+    this.set('sealed', mission.sealed, (done) => this.el('mission').classList.toggle('done', done));
     this.text('carried', g.state === 'run' && g.run.bytes ? '+' + g.run.bytes + ' carried' : '');
     if (g.state === 'town') {
-      this.text('placename', "Angie's Pub");
+      const area = Town.areaAt(g.player.x/CONFIG.TILE,g.player.y/CONFIG.TILE);
+      this.text('placename', area?.name || 'Skywalk');
       this.text('placesub', 'Citadel Edge');
     } else if (g.floor) {
       this.text('placename', 'Level ' + g.run.depth);
@@ -661,7 +1021,10 @@ export class UI {
     if (!e) return;
     this.set('tid', e.id, () => {
       const traits = [];
-      if (e.isBoss) traits.push('Guardian of the stairs');
+      if (e.mark) traits.push(e.mark.reward);
+      if (e.typeId === 'uaec_commander') traits.push('Dodge the targeting beam');
+      else if (e.questId) traits.push('Citizen bounty');
+      else if (e.isBoss) traits.push('Guardian of the stairs');
       if (e.isElite) traits.push('Elite');
       if (e.canShoot) traits.push('Fires bolts');
       if (e.canPhase) traits.push('Phases out of reality');
@@ -674,15 +1037,45 @@ export class UI {
   }
 }
 
-/** One-line stat summary used in shop lists and comparisons. */
+const signedFlat = n => (n < 0 ? '−' : '+') + Math.abs(n);
+
+// The comparison and the tooltip use the same signs for flat and percentage rolls.
+function effectText({key, value, flat, prefix}) {
+  if (prefix) {
+    const labels = { power:'weapon damage', speed:'weapon speed', accuracy:'base accuracy', armor:'base armour' };
+    return `${signedFlat(value)}% ${labels[key]}`;
+  }
+  if (!flat) return Circuit.percent(key, value);
+  const name = key === 'armor' ? 'armour' : key === 'hp' ? 'Integrity' : STAT_INFO[key][0];
+  return signedFlat(value) + ' ' + name;
+}
+
+// Keep item effects separate from weapon training and the worn comparison.
+function modifierList(item, lines) {
+  if (!lines.length) return '<small class="no-mods">No buffs or penalties</small>';
+  const groups = [];
+  for (const negative of [false, true]) {
+    const entries = lines.filter(line => (line.value < 0) === negative);
+    if (!entries.length) continue;
+    const rows = entries.map(line => {
+      const type = line.prefix ? 'prefix-bonus' : line.flat ? 'flat-bonus' : 'roll';
+      const rarity = Circuit.modRarity(line.key);
+      const source = line.chip ? esc(line.chip) + ' chip' : line.prefix ? esc(item.prefix) + ' · included' : line.key === 'armor' ? 'Base' :
+        `<b style="color:${Rarity.colors[rarity]}">${rarity}</b>`;
+      return `<p class="${type}" data-negative="${negative}"><span>${esc(effectText(line))}</span><span>${source}</span></p>`;
+    });
+    groups.push(`<section class="${negative ? 'penalties' : 'buffs'}"><h5>${negative ? 'Penalties' : 'Buffs'} · ${entries.length}</h5>${rows.join('')}</section>`);
+  }
+  return `<div class="bonus-list">${groups.join('')}</div>`;
+}
+
+/** One-line stat summary for comparisons. */
 function describe(item) {
   if (!item.identified) return item.name;
-  if (item.slot === 'pants' && item.starter) return item.name + ' · appearance only';
+  if (item.slot === 'pants' && item.starter && !item.chips?.length) return item.name + ' · appearance only';
   const bits = [];
   if (item.slot === 'weapon') bits.push(`${item.power} dmg`, `${item.speed.toFixed(2)}/s`, `${item.accuracy}% acc`);
-  if (item.armor) bits.push(`${item.armor} armour`);
-  if (item.hp) bits.push(`+${item.hp} hp`);
-  for (const k of Object.keys(STAT_INFO)) if (item[k]) bits.push(`+${item[k]} ${k.toUpperCase()}`);
+  bits.push(...itemEffects(item).filter(line => !line.prefix).map(effectText));
   const req = Object.entries(item.req || {}).filter(([, v]) => v).map(([k, v]) => `${v} ${k.toUpperCase()}`);
   return bits.join(' · ') + (req.length ? ` · needs ${req.join(', ')}` : '');
 }

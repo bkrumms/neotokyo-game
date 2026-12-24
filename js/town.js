@@ -1,12 +1,33 @@
 'use strict';
 
 /**
- * Angie's Pub — the town. Layout, collision, vendors and shop rules.
- * The 3D view builds the room from this data (render/world.js).
+ * Citadel Edge. The same rectangles define the walking grid, deck meshes,
+ * railings, wayfinding and map. Coordinates in tiles, end edges exclusive.
  */
 var Town = {
-  cols: 22,
-  rows: 14,
+  cols: 40,
+  rows: 26,
+  areas: [
+    {id:'pub',name:"Angie's Pub",x:5,y:1,w:12,h:8,ink:'#ff679d'},
+    {id:'arms',name:'SpaceLlama’s Arms',x:21,y:1,w:7,h:4,ink:'#ffab53',outdoor:true},
+    {id:'armor',name:'Shibuya Mall',x:30,y:1,w:7,h:4,ink:'#63caff',outdoor:true},
+    {id:'plaza',name:'Citizen Plaza',x:9,y:11,w:8,h:6,ink:'#75d9ff'},
+    {id:'lab',name:'Rift Lab',x:20,y:11,w:11,h:7,ink:'#40f2dc'},
+    {id:'library',name:'Citizen Library',x:1,y:11,w:6,h:7,ink:'#f5bf7b'},
+    {id:'bazaar',name:'Black Market',x:7,y:20,w:9,h:5,ink:'#79e5ac'},
+    {id:'market',name:'Market Street',x:18,y:5,w:21,h:4,ink:'#ffbb64',outdoor:true},
+    {id:'turn',name:'Market Walk',x:17,y:11,w:3,h:2,ink:'#ffbb64',link:true},
+    {id:'approach',name:'Market Walk',x:18,y:9,w:2,h:2,ink:'#ffbb64',link:true},
+    {id:'overlook',name:'East Overlook',x:35,y:9,w:4,h:8,ink:'#80baff',outdoor:true},
+    {id:'return',name:'Lab Walk',x:31,y:14,w:4,h:3,ink:'#40f2dc',link:true},
+    {id:'north',name:'Pub Walk',x:10,y:9,w:3,h:2,ink:'#ff679d',link:true},
+    {id:'east',name:'Lab Bridge',x:17,y:13,w:3,h:2,ink:'#40f2dc',link:true},
+    {id:'west',name:'Library Walk',x:7,y:13,w:2,h:2,ink:'#f5bf7b',link:true},
+    {id:'south',name:'Market Alley',x:10,y:17,w:3,h:3,ink:'#79e5ac',link:true},
+  ],
+  areaAt: function (tx,ty) {
+    return this.areas.find(a => tx>=a.x && tx<a.x+a.w && ty>=a.y && ty<a.y+a.h);
+  },
   solidMap: null,
   furniture: [],
   npcs: [],
@@ -24,19 +45,24 @@ var Town = {
       { name: 'Mega Tonic', desc: 'Full repair, drunk here at the bar.', price: 35, tag: 'HEAL_FULL', icon: 'potion' },
       { name: 'House Special', desc: 'Light heal now, one potion to go.', price: 28, tag: 'COMBO', icon: 'potion' },
       { name: 'Rumor', desc: 'What waits in the deep Rift…', price: 5, tag: 'LORE', icon: 'scroll' },
+      { name: 'Town Scroll', desc: 'A ticket home from the Rift. Hotkey 3.', price: 30, tag: 'RECALL', icon: 'scroll' },
     ],
     arms: [
-      { base: 'knife', price: 12, tag: 'GEAR' },
-      { base: 'saber', price: 28, tag: 'GEAR' },
+      { base: 'knife', price: 12, tag: 'GEAR', commonUntil: 8 },
+      { base: 'saber', price: 28, tag: 'GEAR', commonUntil: 12 },
       { base: 'pistol', price: 35, tag: 'GEAR' },
       { base: 'blade', price: 80, tag: 'GEAR' },
       { base: 'rifle', price: 95, tag: 'GEAR' },
       { base: 'cannon', price: 160, tag: 'GEAR' },
+      { base: 'cleaver', price: 110, tag: 'GEAR' },
+      { base: 'arc', price: 190, tag: 'GEAR' },
+      { base: 'greatsword', price: 250, tag: 'GEAR' },
+      { base: 'colossus', price: 400, tag: 'GEAR' },
     ],
     armor: [
-      { base: 'rags', price: 10, tag: 'GEAR' },
-      { base: 'slacks', price: 8, tag: 'GEAR' },
-      { base: 'band', price: 15, tag: 'GEAR' },
+      { base: 'rags', price: 10, tag: 'GEAR', commonUntil: 8 },
+      { base: 'slacks', price: 8, tag: 'GEAR', commonUntil: 8 },
+      { base: 'band', price: 15, tag: 'GEAR', commonUntil: 8 },
       { base: 'vest', price: 40, tag: 'GEAR' },
       { base: 'cargos', price: 24, tag: 'GEAR' },
       { base: 'visor', price: 45, tag: 'GEAR' },
@@ -46,105 +72,142 @@ var Town = {
       { base: 'plate', price: 180, tag: 'GEAR' },
       { base: 'guards', price: 100, tag: 'GEAR' },
       { base: 'greaves', price: 185, tag: 'GEAR' },
+      { base: 'crown', price: 170, tag: 'GEAR' },
+      { base: 'aegis', price: 420, tag: 'GEAR' },
     ],
     oracle: [
       { name: 'Byte Blessing', desc: 'A cosmetic glitch aura.', price: 25, tag: 'VANITY', icon: 'orb' },
       { name: 'Signal Map', desc: 'Reveals the whole map of the next floor.', price: 40, tag: 'MAP', icon: 'scroll' },
+      { tag: 'CHIP', grade: 1 },
+      { tag: 'CHIP', grade: 2 },
+      { tag: 'CHIP', grade: 3 },
     ],
-    fence: [
-      { name: 'Town Scroll', desc: 'A ticket home from the Rift. Hotkey 3.', price: 30, tag: 'RECALL', icon: 'scroll' },
-      { name: 'Mystery Chip', desc: 'Unidentified gear. Could be anything.', price: 50, tag: 'GAMBLE', icon: 'orb' },
-    ],
+    fence: Array.from({length: 9}, () => ({tag: 'GAMBLE'})),
   },
 
   vendorInfo: {
-    angie: { title: "Angie's Bar", hint: 'Right-click or drag an item over to sell it.' },
-    arms: { title: "Kade's Arms", hint: 'Right-click or drag an item over to sell it.' },
-    armor: { title: "Rook's Armor", hint: 'Right-click or drag an item over to sell it.' },
-    oracle: { title: "Nyx's Readings", hint: 'Right-click unknown gear to identify it (15 B). Others are sold.' },
-    fence: { title: "Vex the Fixer", hint: 'Right-click or drag an item over to sell it.' },
+    angie: { title: 'The Whisperer · Bar', hint: 'Right-click or drag an item over to sell it.' },
+    arms: { title: 'SpaceLlama · Weapons', hint: 'Right-click or drag an item over to sell it.' },
+    armor: { title: 'Shibuya Mall · Crasher', hint: 'Right-click or drag an item over to sell it.' },
+    oracle: { title: 'Seize · Lore Master', hint: 'Right-click unknown gear to identify it. Known gear will sell.' },
+    fence: { title: 'WhiteCoco · Black Market', hint: 'Buy a gray item to reveal it. Right-click your gear to sell.' },
   },
 
   init: function () {
     var T = CONFIG.TILE;
     var cols = this.cols, rows = this.rows;
-    var solid = [];
-    for (var y = 0; y < rows; y++) {
-      solid[y] = [];
-      for (var x = 0; x < cols; x++) solid[y][x] = y <= 1 || x === 0 || x === cols - 1 || y === rows - 1 ? 1 : 0;
+    const solid = Array.from({length:rows},()=>Array(cols).fill(1));
+    for(const {x,y,w,h} of this.areas){
+      for(let row=y;row<y+h;row++)solid[row].fill(0,x,x+w);
     }
     this.solidMap = solid;
 
-    var f = [];
-    // Counters, seats and display pieces share one footprint with pathfinding.
-    var add = function (kind, tx, ty, owner) {
-      f.push({ kind: kind, tx: tx, ty: ty, owner: owner });
+    const f = [];
+    function add(kind,tx,ty,owner) {
+      f.push({kind,tx,ty,owner});
       solid[ty][tx] = 1;
-    };
-    for (var i = 5; i <= 14; i++) add('bar', i, 2);
-    [6, 8, 12, 14].forEach(function (x) { add('stool', x, 3); });
-    // Window seats and a music corner on the west side.
-    [4, 5, 6, 7].forEach(function (y) { add('booth', 1, y); });
-    [4, 6].forEach(function (y) {
-      add('table', 2, y);
-      add('chair', 3, y);
-    });
-    add('jukebox', 1, 10);
-    add('speaker', 1, 9);
-    add('speaker', 1, 11);
-    add('plant', 1, 2);
-    add('luckyCat', 3, 2);
-    add('plant', 1, 12);
-    add('plant', 20, 12);
-    add('cherry', 6, 4);
-    add('cherry', 14, 4);
-    add('cherry', 19, 11);
-    // Keep a wide east-west lane for the Rift and a clear central aisle.
-    [8, 12].forEach(function (x) {
-      add('table', x, 11);
-      add('sofa', x, 12);
-      add('sofa', x + 1, 12);
-      add('stool', x + 1, 11);
-    });
-    add('rack', 5, 8, 'arms');
-    add('counter', 6, 9, 'arms');
-    add('rack', 14, 8, 'armor');
-    add('counter', 13, 9, 'armor');
-    add('counter', 17, 11, 'fence');
-    add('rack', 16, 10, 'fence');
-    add('oracle', 15, 3);
-    add('plant', 16, 2);
-    add('chest', 19, 2);
-    // The raised base keeps the walkable path in front of the arch.
-    [18, 19, 20].forEach(function (x) { add('plinth', x, 5); });
-    add('gate', 19, 6);
-    add('pillar', 18, 6);
-    add('pillar', 20, 6);
+    }
+    // The shelf row behind the bar is reserved for The Whisperer.
+    solid[1].fill(1,5,17);
+    for(let x=8;x<=13;x++)add('bar',x,2);
+    for(const x of [8,9,12,13])add('stool',x,3);
+    for(const x of [7,14])add('hologram',x,2);
+    for(const y of [4,5,6,7])add('booth',5,y);
+    for(const y of [4,7]){
+      add('table',6,y);
+      add('chair',7,y);
+    }
+    add('plant',5,2);
+    add('plant',16,2);
+    add('table',14,7);
+    add('sofa',14,8);
+    add('sofa',15,8);
+    add('stool',15,7);
+
+    // Two freestanding street stalls. Keep both ends of the lane open.
+    for (const [id,x,side] of [['arms',24,-1],['armor',33,1]]) {
+      solid[1].fill(1,x-2,x+3);
+      add('rack',x+2*side,3,id);
+      add('counter',x,4,id);
+      add('case',x-side,4,id);
+      add('case',x-2*side,3,id);
+      for (const k of [-3,3]) add('lamp',x+k,4,id);
+    }
+    for(const [x,y] of [[18,5],[38,5],[38,16],[35,10]])add('lamp',x,y);
+    for(const [x,y] of [[19,5],[37,5],[38,10],[38,14],[35,11]])add('plant',x,y);
+    for(const y of [11,12,13])add('bench',38,y);
+
+    add('terminal',21,12,'enchanter');
+    add('chest',25,12);
+    for(const x of [20,23,26,30])add('server',x,11);
+    for(const x of [27,28,29])add('plinth',x,12);
+    add('gate',28,13);
+    add('pillar',27,13);
+    add('pillar',29,13);
+
+    solid[11].fill(1,1,7);
+    for(let y=12;y<18;y++)solid[y][1]=1;
+    add('lectern',2,13);
+    for(const [x,y] of [[2,16],[3,16],[6,12],[6,17]])add('books',x,y);
+    add('chair',3,17);
+    for(const [x,y] of [[7,20],[8,20],[7,21],[7,23],[9,21],[8,24],[14,24],[15,23],[15,20],[14,22]])add('case',x,y,'fence');
+    for(const [x,y] of [[7,22],[8,21],[15,21],[15,22]])add('locker',x,y);
+    add('counter',12,22,'fence');
+    add('rack',13,21,'fence');
+    add('stock',8,23);
+    for(const [x,y] of [[9,11],[9,16],[16,16]])add('beacon',x,y);
     this.furniture = f;
 
     this.npcs = [
-      { id: 'angie', name: 'Angie', title: 'Bartender', tx: 10, ty: 3, shop: 'angie',
-        lines: ["Name's Angie. Health potions are my specialty.", 'Stock up, then take the Rift Door on the east side.'] },
-      { id: 'arms', name: 'Kade', title: 'Arms Dealer', tx: 6, ty: 8, shop: 'arms',
-        lines: ['Steel and plasma. Big blades swing slow.', 'Your stats gate the good gear.'] },
-      { id: 'armor', name: 'Rook', title: 'Armorer', tx: 13, ty: 8, shop: 'armor',
-        lines: ['Plate keeps the glitch out of your ribs.', 'Get stronger. Wear better.'] },
-      { id: 'oracle', name: 'Nyx', title: 'Oracle', tx: 16, ty: 3, shop: 'oracle',
-        lines: ['Unidentified code bites. I translate.', 'Fifteen Bytes a read.'] },
-      { id: 'fence', name: 'Vex', title: 'Fixer', tx: 17, ty: 10, shop: 'fence',
-        lines: ['Loot in. Liquidity out.', 'Scrolls, chips, silence.'] },
+      { id: 'angie', citizen: 3825, name: 'The Whisperer', title: 'Bartender', tx: 10, ty: 1, shop: 'angie',
+        lines: ['Keep your voice down. Half this bar is listening.', 'Potions, Prana, a scroll to get you home. What’ll it be?'] },
+      { id: 'arms', citizen: 2224, name: 'SpaceLlama', title: 'Arms Dealer', tx: 24, ty: 3, shop: 'arms',
+        lines: ['Steel and plasma. Big blades swing slow.', 'Check the effects before you buy. Some hits can restore Integrity.'] },
+      { id: 'armor', citizen: 2957, name: 'Crasher', title: 'Armorer', tx: 33, ty: 3, shop: 'armor',
+        lines: ['Plate keeps the glitch out of your ribs.', 'Hover over a piece to see every bonus and penalty.'] },
+      { id: 'oracle', citizen: 3887, name: 'Seize', title: 'Lore Master', tx: 3, ty: 13, shop: 'oracle',
+        lines: ['These books record every maker’s mark in Neo Tokyo. Show me yours and I’ll tell you what it does.', 'Right-click unknown gear to identify it. I also sell chips for your sockets.'] },
+      { id: 'fence', citizen: 4000, name: 'WhiteCoco', title: 'Black Market', tx: 12, ty: 21, shop: 'fence',
+        lines: ['The seals stay on until you pay. No names, no receipts.', 'Pick a piece. I’ll crack it open and show you what you got.'] },
+      { id: 'enchanter', citizen: 1, name: 'Thrasher', title: 'Enchanter', tx: 21, ty: 13, service: 'enchant',
+        lines: ['See those traces on the screen? That’s the firmware running through your gear.',
+          'I can hack it for you. Once I write the patch, there’s no going back.'] },
     ];
+    for(const [slot,[tx,ty]] of [[7,5],[14,5],[9,7]].entries()){
+      this.npcs.push({id:'visitor'+slot,slot,tx,ty,name:'Citizen',title:'Quest'});
+    }
     this.npcs.forEach(function (n) {
+      n.portrait = 'assets/portraits/' + (n.citizen ? 'citizen-' + n.citizen : n.id) + '.png';
       n.x = (n.tx + 0.5) * T;
       n.y = (n.ty + 0.5) * T;
+      if (n.id === 'angie') {
+        // Stand between the bottle shelves and the bar. Serve across the counter.
+        n.y += .32*T;
+        n.counter = { x:n.x, y:(n.ty + 1.5)*T };
+      }
+      const counter = f.find(piece => piece.owner === n.id && piece.kind === 'counter');
+      if (counter && (n.id === 'arms' || n.id === 'armor')) {
+        n.counter = {x:(counter.tx+.5)*T, y:(counter.ty+.5)*T};
+      }
+      const terminal = f.find(piece => piece.owner === n.id && piece.kind === 'terminal');
+      if (terminal) {
+        n.terminal = { x:(terminal.tx + .5)*T, y:(terminal.ty + .5)*T };
+        // Stand within reach of the keyboard without blocking the screen.
+        n.x -= .18*T;
+        n.y -= .13*T;
+      }
       solid[n.ty][n.tx] = 1;
     });
 
-    this.gate = { x: 19.5 * T, y: 6.5 * T };
-    this.portal = { x: this.gate.x, y: this.gate.y + T };
-    this.chest = { x: 19.5 * T, y: 2.5 * T };
-    this.spawn = { x: 10.5 * T, y: 7 * T };
-    this.riftReturn = { x: 17.8 * T, y: 7.4 * T };
+    const fixture=kind=>{
+      const pos=f.find(obj=>obj.kind===kind);
+      return {x:(pos.tx+.5)*T,y:(pos.ty+.5)*T};
+    };
+    this.gate=fixture('gate');
+    this.portal={x:this.gate.x,y:this.gate.y+T};
+    this.chest=fixture('chest');
+    this.spawn={x:13*T,y:14*T};
+    this.riftReturn={x:26.5*T,y:15.5*T};
   },
 
   isSolid: function (tx, ty) {
@@ -186,25 +249,148 @@ var Town = {
     return item.identified ? (item.value || 1) : Math.max(1, Math.floor((item.value || 5) * 0.25));
   },
 
-  /** Buy a catalog entry. Money is only taken if the purchase succeeds. */
-  buy: function (entry, player) {
+  // Preview on a copy so the real item stays hidden until payment succeeds.
+  identificationQuote: function (item) {
+    if (!item || item.identified) return null;
+    const revealed = identifyItem({ ...item });
+    const base = itemEffectBand(revealed).fee;
+    const multiplier = CONFIG.IDENTIFY_RATES[Rarity.of(revealed)];
+    return { base, multiplier, cost: base * multiplier };
+  },
+
+  identificationCost: function (item) {
+    return Town.identificationQuote(item)?.cost ?? 0;
+  },
+
+  // The list price includes the base stats and one roll. Charge for extra
+  // positive rolls by rarity and strength. Penalties never increase the bill.
+  dealerPrice: function (base, item) {
+    const rates = { Common: 10, Rare: 18, Epic: 30, Legendary: 50 };
+    const premiums = item.mods.filter(m => m.value > 0).map(({key, value}) =>
+      rates[Circuit.modRarity(key)] * value / Circuit.stats[key][3]);
+    if (premiums.length < 2) return base;
+    // Inspected dealer stock is priced on buffs alone.
+    const buffs = itemEffects(item).filter(line => line.value > 0).length;
+    const band = CONFIG.EFFECT_BANDS.findLast(b => buffs >= b.min);
+    const extra = premiums.reduce((sum, n) => sum + n, 0) - Math.min(...premiums);
+    return base + Math.round(extra) + (band.min > 1 ? band.fee : 0);
+  },
+
+  // Stable per character and dive. Reopening, reloading or changing equipment
+  // must not change a price or let the player reroll a hidden offer.
+  stock: function (shop, player) {
+    const level = Math.max(1, player.level || 1);
+    const seed = Meta.data.shopSeed ^ Math.imul(Meta.data.dives || 0, 0x9e3779b1);
+    const rng = mulberry32(seed ^ {arms: 17, armor: 31, fence: 53, oracle: 71}[shop]);
+    // Keep the price draws independent of loot, including duplicate retries.
+    const market = mulberry32(seed ^ 0x564558);
+    const vendor = { totalLck: 0, mods: {quality: 0} };
+    let offers = [];
+    const seen = new Set();
+    for (const [index, entry] of this.catalogs[shop].entries()) {
+      const key = `${shop}:${index}`;
+      const offer = { ...entry, shop, index, key, batch: `${seed}:${level}` };
+      if (entry.tag === 'GEAR') {
+        const baseId = entry.base;
+        const looks = lookList(baseId) || [];
+        const choices = looks.filter(({art}) => {
+          const tier = Rarity.info({baseId, art});
+          if (entry.commonUntil && tier.name === 'Common' && level > entry.commonUntil) return false;
+          return tier.minDepth <= level;
+        });
+        if (!choices.length) continue;
+        const look = choices[Math.floor(rng() * choices.length)];
+        const item = makeItem(baseId, looks.indexOf(look));
+        const unlock = Rarity.info(item).minDepth;
+        offer.gear = item;
+        // Prefer recently unlocked gear while rotating older stock.
+        offer.priority = unlock + rng() * 10;
+      } else if (entry.tag === 'CHIP') {
+        const available = Chips.ids.filter(id => !seen.has(id));
+        const id = available[Math.floor(rng()*available.length)];
+        seen.add(id);
+        const grade = Math.min(entry.grade, level >= 15 ? 3 : level >= 6 ? 2 : 1);
+        offer.gear = Chips.make(id, grade);
+        offer.price = Chips.prices[grade-1];
+      } else if (entry.tag === 'GAMBLE') {
+        const {minFactor, maxFactor, budgetLimit} = CONFIG.GAMBLE;
+        const factor = minFactor + market() * (maxFactor - minFactor);
+        const quote = base => Math.round(base.value * factor);
+        // Budget offers draw from the lower tiers. More expensive pieces
+        // can still roll any unlocked tier. Never price a hidden effect.
+        const eligible = (base, tier) => tier === 'Common' || tier === 'Rare' || quote(base) > budgetLimit;
+        let item;
+        for (let attempt = 0; attempt < 12; attempt++) {
+          item = rollLoot(level, rng, level, eligible);
+          if (!seen.has(item.art || item.baseId)) break;
+        }
+        seen.add(item.art || item.baseId);
+        // Use the hidden loot pool, including high rolls. Buying reveals
+        // this exact roll immediately, with no second fee at Seize.
+        item.identified = false;
+        item.name = unknownName(item);
+        Circuit.rollMods(item, vendor, level, rng);
+        offer.gear = item;
+        offer.price = quote(EQUIPMENT_BASES.get(item.baseId));
+      }
+      if (offer.gear) offer.gear.value = Math.min(offer.gear.value, offer.price);
+      offers.push(offer);
+    }
+    const limit = { arms: 6, armor: 10 }[shop];
+    if (limit && offers.length > limit) {
+      offers.sort((a,b) => b.priority - a.priority);
+      // Keep at least one of each available weapon family or armour slot.
+      const selected = new Map();
+      for (const offer of offers) {
+        const family = offer.gear.kind || offer.gear.slot;
+        if (!selected.has(family)) selected.set(family, offer);
+      }
+      const keep = new Set(selected.values());
+      for (const offer of offers) if (keep.size < limit) keep.add(offer);
+      offers = [...keep].sort((a,b) => a.index - b.index);
+    }
+    if (limit && offers.length) {
+      // Roll after selection so each dealer actually displays a multi-roll
+      // piece. Keep one inexpensive starter choice at the listed price.
+      const basic = offers.reduce((a, b) => a.price < b.price ? a : b);
+      const choices = offers.filter(o => o !== basic);
+      const featured = choices[Math.floor(rng() * choices.length)];
+      for (const offer of offers) {
+        const starter = offer === basic && offer.gear.rarity === 'Common';
+        Circuit.rollMods(offer.gear, vendor, level, rng, offer === featured ? 2 : 1, starter ? 1 : 8);
+        offer.price = this.dealerPrice(offer.price, offer.gear);
+      }
+    }
+    // Scale the finished quote once. WhiteCoco's eligibility check and the item's
+    // resale value stay tied to the original quote, even at high levels.
+    const scale = 1 + (level - 1) * CONFIG.GEAR_PRICE_PER_LEVEL;
+    for (const offer of offers) {
+      if (offer.tag === 'GEAR' || offer.tag === 'GAMBLE') offer.price = Math.round(offer.price * scale);
+    }
+    return offers;
+  },
+
+  /** Recheck availability and use the shop's own price and roll at checkout. */
+  buy: function (request, player) {
+    const missing = { ok: false, msg: 'Out of stock' };
+    if (!request) return missing;
+    const shop = request.shop || Object.keys(this.catalogs).find(s => this.catalogs[s].includes(request));
+    if (!Object.hasOwn(this.catalogs, shop)) return missing;
+    const index = request.shop ? request.index : this.catalogs[shop].indexOf(request);
+    const entry = this.stock(shop, player).find(o => o.index === index);
+    if (!entry || (request.shop && entry.batch !== request.batch) ||
+        Meta.data.soldStock?.includes(entry.key)) return missing;
     if ((Meta.data.gold || 0) < entry.price) return { ok: false, msg: 'Not enough Bytes' };
     var msg = '';
 
     switch (entry.tag) {
+      case 'CHIP':
+      case 'GAMBLE':
       case 'GEAR': {
-        var gear = makeItem(entry.base);
-        if (!gear) return { ok: false, msg: 'Out of stock' };
-        if (!player.addToInventory(gear)) return { ok: false, msg: 'No room in your pack for that' };
-        msg = 'Bought ' + gear.name;
-        break;
-      }
-      case 'GAMBLE': {
-        var chip = rollLoot(Math.max(2, (Meta.data.deepest || 0) + 2), Math.random);
-        chip.identified = false;
-        chip.name = unknownName(chip);
-        if (!player.addToInventory(chip)) return { ok: false, msg: 'No room in your pack for that' };
-        msg = 'The chip unpacks into… ' + chip.name;
+        if (!player.addToInventory(entry.gear)) return { ok: false, msg: 'No room in your pack for that' };
+        if (entry.tag === 'GAMBLE') identifyItem(entry.gear);
+        (Meta.data.soldStock ??= []).push(entry.key);
+        msg = (entry.tag === 'GAMBLE' ? 'Revealed ' : 'Bought ') + entry.gear.name;
         break;
       }
       case 'POTION': player.potions += 1; msg = 'Health Potion +1'; break;
@@ -225,7 +411,7 @@ var Town = {
       case 'MAP': player.signalMaps += 1; msg = 'Signal Map stored for your next floor'; break;
       case 'LORE': {
         var rumors = [
-          'Gatekeeper Null stirs near floor 20…',
+          'The UAEC route crosses floor 30. Look for their signal there.',
           'Heavy blades need Strength. Guns want Dexterity.',
           'Blue shrines will send you home, for a fee.',
           'The UAEC has probes nosing around the deeper floors.',
@@ -237,7 +423,7 @@ var Town = {
     }
     Meta.spendGold(entry.price);
     Meta.saveCharacter(player);
-    return { ok: true, msg: msg };
+    return { ok: true, msg, item: entry.gear };
   },
 };
 

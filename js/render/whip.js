@@ -66,10 +66,10 @@ export function whipGrip(hero,[right,left]) {
     const p=st.swing??0, overhead=st.swingStep===2;
     const side=st.swingStep===1?-1:1;
     const lift=st.cast==null?0:Math.sin(st.cast*Math.PI);
-    const stride=hero.blend*Math.sin(hero.phase);
     const wind=ease(p,0,.20), drive=ease(p,.18,.38);
     const pull=ease(p,.38,.55), follow=ease(p,.50,.72);
     const w=wind*(1-ease(p,.64,1));
+    const walking=hero.blend*(1-w), stride=(hero.walk?.drive ?? 0)*(1-w);
     const back=side<0?1-drive:0;
     const twist=w*(overhead ? .18 : .18+side*(-.38+.62*drive+.15*follow)-.27*back);
     hero.torso.rotation.set(w*(-.09+.19*drive),twist,0);
@@ -77,11 +77,11 @@ export function whipGrip(hero,[right,left]) {
     const sweep=side*(-.275+.36*drive+.135*follow);
     hand.set(mix(-.46,overhead?-.21:-.228+sweep-.045*back,w),
       mix(.34,(overhead ? .88 : .63)-(overhead ? .42 : .16)*drive+.085*pull-.20*follow,w)
-        +breath+.025*stride+.28*lift,
-      mix(.38,.53+.069*back+.12*drive-.11*pull-.075*follow,w));
+        +breath+.065*walking+.082*stride+.28*lift,
+      mix(.38,.53+.069*back+.12*drive-.11*pull-.075*follow+(overhead ? .084*(1-drive) : 0),w)+.12*stride);
     guard.set(.4+.08*w,.24+.18*w+.29*lift,.15-.09*w);
-    const wrist=right(hand);
-    left(guard);
+    const wrist=right(hand,walking);
+    left(guard,walking*(1-lift));
     hero.held.quaternion.identity();
     // A reversal at the wrist sends a bend down the fabric. Delay grows
     // with distance along the shaft, independent of the render frame rate.
@@ -90,12 +90,15 @@ export function whipGrip(hero,[right,left]) {
       const weight=ease(p,.055*u,.18+.08*u)*(1-ease(p,.56+.12*u,.86+.14*u));
       const cast=ease(t,.245,.393), check=ease(t,.38,.50);
       const finish=ease(t,.43,.62);
-      const yaw=overhead?-.16:side*(-1.23-.66*u+(1.98+.66*u)*cast-.78*check+.72*finish);
+      // The shoulder already carries the wrist across the body. Keep the toe
+      // travelling towards the target as the arm checks the swing.
+      const yaw=overhead?-.16:side*(-1.23-.66*u+(1.98+.66*u)*cast-.78*check+.72*finish-.27*drive);
       const pitch=overhead
         ? 1.45+.54*u-(2.13+.54*u)*cast+.83*check-.86*finish
         : .75-.92*u+(-1.04+.92*u)*cast+.57*check-.58*finish
           +.53*ease(t,.14,.24)*(1-ease(t,.24,.36));
-      const hanging=.10-1.55*Math.sin(u*1.48)+.05*stride+.23*lift;
+      const lag=walking*Math.cos(hero.phase-.25-1.86*u);
+      const hanging=.10-1.55*Math.sin(u*1.48)+.17*lag+.23*lift;
       angles.set(Math.PI/2-mix(hanging,pitch,weight),mix(-.55,yaw,weight),0,'YXZ');
       tangent.setFromEuler(angles).multiply(roll[i]);
       if(i===0){

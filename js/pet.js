@@ -143,6 +143,7 @@ Pet.prototype.update = function (dt, grid, player, enemies) {
     var back = player.facingAngle + Math.PI + 0.7;
     var fx = player.x + Math.cos(back) * 38, fy = player.y + Math.sin(back) * 38;
     if (grid.blocked(fx, fy, this.radius)) { fx = player.x; fy = player.y; }
+    if (player.sprinting) speed *= CONFIG.SPRINT_MULTIPLIER;
     this._walk(dt, grid, fx, fy, dp > 150 ? speed * 1.25 : speed * 0.95);
   }
 

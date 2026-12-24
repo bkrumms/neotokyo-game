@@ -191,6 +191,19 @@ export function fitHands(hero) {
     elbow.add(wrist);
     if (!axis) {
       hand.rotation.z=Math.PI;
+      if (hero.barePunch) {
+        const fist=new Mesh(sculpt(hero.spec,'fist'),hero.mats.solid);
+        fist.position.copy(hand.position);
+        fist.quaternion.copy(hand.quaternion);
+        fist.scale.copy(hand.scale);
+        fist.castShadow=fist.receiveShadow=true;
+        fist.visible=false;
+        elbow.add(fist);
+        updates.push(()=>{
+          fist.visible=hero.punchGuard>.45;
+          hand.visible=!fist.visible;
+        });
+      }
       continue;
     }
     const x=new Vector3(),y=new Vector3(),z=new Vector3();

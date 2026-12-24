@@ -16,7 +16,9 @@ function Enemy(x, y, roomId, typeId, scale) {
   this.damage = Math.round(def.damage * (0.9 + 0.1 * (scale || 1)));
   this.speed = def.speed;
   this.xp = Math.round((def.xp || 10) * (scale || 1));
-  this.bytes = (def.bytes || 3) + Math.floor((scale || 1));
+  // Keep the opening-floor payout. Deeper floors increase each enemy's
+  // own bounty, so strong enemies and bosses scale along with the pack.
+  this.bytes = Math.round(((def.bytes || 3) + 1) * (1 + .6 * (Math.max(1, scale || 1) - 1)));
   this.color = def.color;
   this.eye = def.eye;
   this.aggro = def.aggro;
@@ -93,6 +95,8 @@ Enemy.prototype.update = function (dt, floor, player, spawnProjectile) {
   if (!player || player.dead) return;
 
   if (this.isBoss) {
+    if (this.questId && Math.hypot(this.x-player.x,this.y-player.y)>360) return;
+    if (this.typeId === 'uaec_commander') return this._command(dt, floor, player, spawnProjectile);
     this._updateBoss(dt, floor, player, spawnProjectile);
     return;
   }
@@ -111,7 +115,7 @@ Enemy.prototype.update = function (dt, floor, player, spawnProjectile) {
         x: this.x, y: this.y,
         vx: Math.cos(ang) * 155, vy: Math.sin(ang) * 155,
         damage: Math.max(5, this.damage - 2),
-        life: 2.2, radius: 5, owner: 'enemy', color: this.color,
+        life: 2.2, radius: 5, owner: 'enemy', source: this, color: this.color,
       });
     }
     if (dist < 110 && dist > 1) {
@@ -138,6 +142,43 @@ Enemy.prototype.update = function (dt, floor, player, spawnProjectile) {
   }
 };
 
+// Voss locks onto a position before firing. Moving during the windup dodges
+// the centre burst. Later volleys widen and send a second wave between shots.
+Enemy.prototype._command = function (dt, floor, player, fire) {
+  const dx=player.x-this.x, dy=player.y-this.y, dist=Math.hypot(dx,dy)||1;
+  if (dist>this.aggro || !Path.lineClear(floorGrid(floor),this.x,this.y,player.x,player.y,5)) {
+    this.aimLock=null;
+    return;
+  }
+  this.shootCd-=dt;
+  const phase=this.bossPhase;
+  if (this.shootCd<=.68 && this.aimLock==null) this.aimLock=Math.atan2(dy,dx);
+  if (this.aimLock!=null) {
+    if (this.shootCd>0 || !fire) return;
+    this.attackedAt=(this.attackedAt||0)+1;
+    for (let i=-phase; i<=phase; i++) {
+      const angle=this.aimLock+i*.205;
+      fire({x:this.x,y:this.y,vx:Math.cos(angle)*235,vy:Math.sin(angle)*235,
+        damage:this.damage,life:2,radius:7,owner:'enemy',source:this,color:'#ff533e'});
+    }
+    if (phase>1) {
+      for(let i=0;i<phase*4;i++) {
+        const angle=this.aimLock+Math.PI*(i+.5)/(phase*2);
+        fire({x:this.x,y:this.y,vx:Math.cos(angle)*125,vy:Math.sin(angle)*125,
+          damage:this.damage-6,life:2.6,radius:5,owner:'enemy',source:this,color:'#ffb74d'});
+      }
+    }
+    this.shootCd=2.4-phase*.27;
+    this.aimLock=null;
+    FX.punch(3);
+    return;
+  }
+  const stride=this.speed*dt/dist, strafe=dist<150 ? .65 : 0;
+  const pos=moveWithCollision(floor,this.x,this.y,(dx-dy*strafe)*stride,(dy+dx*strafe)*stride,this.radius);
+  this.x=pos.x;
+  this.y=pos.y;
+};
+
 Enemy.prototype._updateBoss = function (dt, floor, player, spawnProjectile) {
   this.shootCd -= dt;
   var dx = player.x - this.x;
@@ -154,13 +195,15 @@ Enemy.prototype._updateBoss = function (dt, floor, player, spawnProjectile) {
         x: this.x, y: this.y,
         vx: Math.cos(a) * 145, vy: Math.sin(a) * 145,
         damage: this.damage - 4, life: 2.5, radius: 6,
-        owner: 'enemy', color: '#c93d2e',
+        owner: 'enemy', source: this, color: '#c93d2e',
       });
     }
     this.orbit += 0.25;
     FX.punch(3);
   }
 
+  // Keep a bounty's silhouette readable once it reaches melee range.
+  if (this.questId && dist <= this.radius + player.radius) return;
   var nx = dx / dist;
   var ny = dy / dist;
   var pos = moveWithCollision(floor, this.x, this.y, nx * this.speed * dt, ny * this.speed * dt, this.radius);

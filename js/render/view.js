@@ -3,15 +3,17 @@
 import * as THREE from 'three';
 import { glowSprite, disposeTree } from './kit.js';
 import { projectileVisual, moveProjectile } from './projectiles.js';
-import { Humanoid, heroSpec, NPC_SPECS } from './hero.js';
+import { Humanoid, heroSpec, NPC_SPECS, characterModels } from './hero.js';
+import { visitorSpec } from './pubGuests.js';
 import { createEnemy, createPet } from './creatures.js';
-import { itemModel, itemColor } from './icons.js';
-import { want, hasModel } from './models.js';
+import { itemModel, itemColor, itemBackground } from './icons.js';
+import { want, hasModel, loadModels } from './models.js';
 
 const PITCH = THREE.MathUtils.degToRad(50);
 const YAW = Math.PI / 4;
 const POOL = 8;
 const S = () => CONFIG.PX_PER_UNIT;
+const labelFont = size => `bold ${size}px "Palatino Linotype", "Book Antiqua", Georgia, serif`;
 
 function turnToward(obj, yaw, dt, rate = 16) {
   let d = yaw - obj.rotation.y;
@@ -54,6 +56,7 @@ export class View {
     this.level = null;
     this.theme = null;
     this.visuals = new Map();
+    this.pickupLabels = [];
     this.enemyFrustum = new THREE.Frustum();
     this.enemyBounds = new THREE.Sphere();
     this.viewProjection = new THREE.Matrix4();
@@ -94,7 +97,6 @@ export class View {
     this.slash = new THREE.Mesh(new THREE.BufferGeometry(), ringMat());
     this.slash.visible = false;
     this.scene.add(this.slash);
-    this.slashKey = '';
 
     this.marker = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.42, 4), ringMat());
     this.marker.rotation.x = -Math.PI / 2;
@@ -177,6 +179,11 @@ export class View {
       if (old) {
         this.hero.root.position.copy(old.root.position);
         this.hero.root.rotation.copy(old.root.rotation);
+        // Changing a weapon or finishing a streamed model must not reset a step.
+        this.hero.phase = old.phase;
+        this.hero.blend = old.blend;
+        this.hero.walk.forward = old.walk.forward;
+        this.hero.walk.lateral = old.walk.lateral;
         this.scene.remove(old.root);
         old.dispose();
       }
@@ -209,13 +216,17 @@ export class View {
       return;
     }
 
+    const dx = player.x / S() - h.root.position.x, dz = player.y / S() - h.root.position.z;
+    const distance = Math.hypot(dx, dz);
+    const moving = player.moving && !player.dead && distance > .00001 && distance < 1.5;
     h.root.position.set(player.x / S(), 0, player.y / S());
     turnToward(h.root, yawOf(player.facingAngle), dt, 18);
     this.deadT = player.dead ? this.deadT + dt : 0;
     const swinging = !player.dead && player.attack && player.swingT < player.swingDur;
     h.update(dt, {
-      moving: player.moving && !player.dead,
-      rate: (player.speed / 155) * 11.5,
+      moving, distance, sprinting: player.sprinting,
+      forward: moving ? (dx*Math.sin(h.root.rotation.y)+dz*Math.cos(h.root.rotation.y))/distance : 1,
+      lateral: moving ? (dx*Math.cos(h.root.rotation.y)-dz*Math.sin(h.root.rotation.y))/distance : 0,
       swing: swinging ? player.swingT / player.swingDur : null,
       swingStep: player.swingStep,
       chaining: player.attackHeld,
@@ -228,56 +239,15 @@ export class View {
     this._swingTrail(player);
   }
 
+  // Trace the actual weapon in world space, including the length change
+  // when the Charge Blade deploys during its overhead strike.
   _swingTrail(player) {
-    const h=this.hero;
-    this.slash.visible = false;
-    if (h.bladeTip || h.whipEnd) {
-      if (player.attack && player.swingT < player.swingDur && !player.dead) this._weaponTrail(player);
-      return;
-    }
-    if (player.isMeleeActive() && !h.fistPose) {
-      const p = (player.swingT / player.swingDur - CONFIG.MELEE_START) / (CONFIG.MELEE_END - CONFIG.MELEE_START);
-      const overhead = player.swingStep === 2;
-      const arc = player.attack.arc;
-      const reach = player.attack.range / S() + 0.45;
-      const key2 = arc.toFixed(2) + '|' + reach.toFixed(2);
-      if (key2 !== this.slashKey) {
-        this.slashKey = key2;
-        this.slash.material.vertexColors = false;
-        this.slash.material.needsUpdate = true;
-        const pts = [], idx = [], n = 20;
-        for (let i = 0; i <= n; i++) {
-          const a = -arc / 2 + (arc * i) / n;
-          pts.push(Math.sin(a) * reach * 0.55, 0, Math.cos(a) * reach * 0.55, Math.sin(a) * reach, 0, Math.cos(a) * reach);
-          if (i < n) idx.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2);
-        }
-        this.slash.geometry.dispose();
-        this.slash.geometry = new THREE.BufferGeometry();
-        this.slash.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-        this.slash.geometry.setIndex(idx);
-      }
-      this.slash.visible = true;
-      this.slash.scale.x = overhead ? 0.55 : 1;
-      this.slash.position.set(h.root.position.x, overhead ? 1.45 : 1.05, h.root.position.z);
-      const direction = player.swingStep === 1 ? -1 : 1;
-      const yaw = yawOf(player.facingAngle);
-      if (overhead) this.slash.rotation.set(p * 0.9 - 0.6, yaw, Math.PI / 2, 'YXZ');
-      else this.slash.rotation.set(0, yaw + direction * (p - 0.5), -0.16 * direction, 'YXZ');
-      this.slash.material.color.set(h.spec.weaponGlow);
-      this.slash.material.opacity = Math.sin(p * Math.PI) * 0.55;
-    }
-  }
-
-  // Sample the outer blade in world space. A horizontal decal can't follow
-  // a rising stroke, a tilted wrist or the overhead strike.
-  _weaponTrail(player) {
     const h=this.hero, mesh=this.slash, count=20;
+    mesh.visible=false;
+    if ((!h.trailTip && !h.whipEnd) || player.attack?.kind!=='melee' || player.dead) return;
     const t=player.swingT/player.swingDur;
     if (t<CONFIG.MELEE_START-.06 || t>=CONFIG.MELEE_END) return;
-    if (this.slashKey!=='sword') {
-      this.slashKey='sword';
-      mesh.geometry.dispose();
-      mesh.geometry=new THREE.BufferGeometry();
+    if (!this.trailPoint) {
       const indices=[];
       for (let i=0; i<count-1; i++) {
         const j=i*2;
@@ -288,9 +258,6 @@ export class View {
       mesh.material.vertexColors=true;
       mesh.material.needsUpdate=true;
       mesh.geometry.setIndex(indices);
-      mesh.position.set(0,0,0);
-      mesh.scale.setScalar(1);
-      mesh.rotation.set(0,0,0);
       this.trailPoint=new THREE.Vector3();
       this.trailTimes=new Float32Array(count);
     }
@@ -304,10 +271,11 @@ export class View {
     pos.array.copyWithin(6,0);
     const anchor=h.whipEnd||h.held;
     anchor.updateWorldMatrix(true,false);
+    const tip=h.extendedTip ? THREE.MathUtils.lerp(h.trailTip,h.extendedTip,h.form) : h.trailTip;
     for (let i=0; i<2; i++) {
       const v=this.trailPoint;
       if(h.whipEnd)v.set(0,i ? .34 : -.02,i ? -.21 : 0);
-      else v.set(0,h.bladeTip*(i ? .99 : .55),0);
+      else v.set(0,tip*(i ? .99 : .55),0);
       v.applyMatrix4(anchor.matrixWorld);
       pos.setXYZ(i,v.x,v.y,v.z);
     }
@@ -324,8 +292,8 @@ export class View {
     pos.needsUpdate=true;
     mesh.geometry.computeBoundingSphere();
     const phase=(t-CONFIG.MELEE_START)/(CONFIG.MELEE_END-CONFIG.MELEE_START);
-    mesh.material.color.set(h.spec.weaponGlow);
-    mesh.material.opacity=.75*Math.sin(Math.max(0,phase)*Math.PI);
+    mesh.material.color.set(player.attack.empowered ? '#ffdb82' : h.spec.weaponGlow);
+    mesh.material.opacity=(player.attack.empowered ? 1 : .75)*Math.sin(Math.max(0,phase)*Math.PI);
     mesh.visible=player.isMeleeActive();
   }
 
@@ -347,14 +315,18 @@ export class View {
     const m = this.pet;
     if (showcase) {
       const create = game.state === 'create';
-      m.root.position.set(create ? 4.25 : 0.9, 0, 1.8);
-      m.root.rotation.y = create ? -0.35 : 0.3;
+      m.root.position.set(create ? 4.25 : 1.45, 0, 1.8);
+      this.level.petShade.position.x = m.root.position.x;
+      m.root.rotation.y = create ? -0.35 : type==='hound' ? .26 : 0.3;
+      m.setOpacity(1);
       m.update(dt, {});
       return;
     }
+    const distance=Math.hypot(pet.x/S()-m.root.position.x,pet.y/S()-m.root.position.z);
     m.root.position.set(pet.x / S(), 0, pet.y / S());
     turnToward(m.root, yawOf(pet.facingAngle), dt, 12);
-    m.update(dt, { moving: pet.moving, swing: pet.swingT < 0.35 ? pet.swingT / 0.35 : null });
+    m.update(dt, { moving: pet.moving && distance>0 && distance<1.5, distance,
+      fighting:pet.fighting, fleeing:pet.fleeing, swing: pet.swingT < 0.35 ? pet.swingT / 0.35 : null });
     m.setOpacity(pet.fleeing ? 0.5 : 1);
   }
 
@@ -364,6 +336,7 @@ export class View {
       const vis = this._visual(e, () => {
         const model = createEnemy(e.typeId);
         const root = model.root;
+        if(e.questId)root.scale.multiplyScalar(1.38);
         root.position.set(e.x / S(), 0, e.y / S());
         return { type: 'enemy', root, model, lx: e.x, ly: e.y, attacks: e.attackedAt || 0, swingAt: -9, moveT: 0, ref: e };
       });
@@ -377,6 +350,7 @@ export class View {
       let face = null;
       if (dist < Math.min(e.aggro, 340)) face = Math.atan2(player.y - e.y, player.x - e.x);
       else if (moved > 0.15) face = Math.atan2(e.y - vis.ly, e.x - vis.lx);
+      if (e.aimLock != null) face = e.aimLock;
       if (face != null) turnToward(vis.root, yawOf(face), dt, 9);
       vis.lx = e.x;
       vis.ly = e.y;
@@ -384,6 +358,15 @@ export class View {
       const swing = (this.time - vis.swingAt) / 0.42;
       vis.model.update(dt, { moving: vis.moveT > 0, rate: 9, swing: swing < 1 ? swing : null, aim: dist < e.aggro && e.canShoot });
       vis.model.setFlash(e.flash > 0);
+      if (vis.model.sight) {
+        vis.model.sight.visible = e.aimLock != null;
+        if (e.aimLock != null) {
+          const yaw = yawOf(e.aimLock) - vis.root.rotation.y;
+          vis.model.sight.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ');
+          vis.model.sight.position.set(8*Math.sin(yaw), .075, 8*Math.cos(yaw));
+        }
+        vis.model.sight.scale.x = 1 + 4 * Math.max(0, 1 - e.shootCd/.68);
+      }
       const base = e.typeId === 'pixel_wraith' ? 0.92 : 1;
       vis.model.setOpacity(e.phased ? 0.3 : base);
     }
@@ -407,18 +390,29 @@ export class View {
 
   _syncNpcs(dt, game) {
     if (game.state !== 'town') return;
+    const linked = game.ui?.left === 'enchant';
+    this.level.terminal?.update(this.level.t, linked ? game.ui.enchantItem : null, linked ? game.ui.enchantResult : null);
     for (const n of Town.npcs) {
+      if(n.offer){
+        if(n.look?.index!==n.guestIndex){
+          const look=n.look={index:n.guestIndex,spec:visitorSpec(n.guestIndex)};
+          loadModels(characterModels([look.spec]),false).then(()=>{look.ready=true});
+        }
+        if(!n.look.ready)continue;
+      }
       const vis = this._visual(n, () => {
-        const model = new Humanoid(NPC_SPECS[n.id]);
+        const model = new Humanoid(n.look?.spec || NPC_SPECS[n.id]);
         model.root.position.set(n.x / S(), 0, n.y / S());
-        model.root.rotation.y = n.id === 'angie' ? 0.25 : 0.65;
+        model.root.rotation.y = n.terminal ? 2.6 : n.id === 'angie' ? 0.25 : 0.65;
         return { type: 'npc', root: model.root, model };
       });
       const p = game.player;
       const near = Math.hypot(p.x - n.x, p.y - n.y) < 120;
-      const yaw = near ? yawOf(Math.atan2(p.y - n.y, p.x - n.x)) : n.id === 'angie' ? 0.25 : 0.65;
+      const working = n.terminal && (!near || linked);
+      const yaw = working ? 2.6 : near ? yawOf(Math.atan2(p.y - n.y, p.x - n.x)) : n.id === 'angie' ? 0.25 : 0.65;
       turnToward(vis.root, yaw, dt, 4);
-      vis.model.update(dt, { pose: NPC_SPECS[n.id].weapon && !near ? 'shoulder' : null });
+      const pose = working ? 'keyboard' : NPC_SPECS[n.id]?.weapon && !near ? 'shoulder' : null;
+      vis.model.update(dt, { pose });
     }
   }
 
@@ -434,24 +428,25 @@ export class View {
     for (const u of game.pickups) {
       const vis = this._visual(u, () => {
         const root = new THREE.Group();
-        const desc = u.kind === 'item' ? u.item : u.kind === 'scroll' ? 'scroll' : 'heal';
+        const desc = u.kind === 'item' ? u.item : u.kind === 'quest' ? 'quest' : u.kind === 'scroll' ? 'scroll' : 'heal';
         const weapon = desc?.identified && desc.slot === 'weapon' ? desc.art : null;
         const waiting = weapon && !want(weapon) ? weapon : null;
         const model = itemModel(desc);
         const spin = new THREE.Group();
         spin.add(model);
         root.add(spin);
-        const color = u.kind === 'item' ? itemColor(u.item) : u.kind === 'scroll' ? '#6ac8ff' : '#4dff8a';
+        const color = u.questId ? '#ffce57' : u.kind === 'item' ? itemColor(u.item) : u.kind === 'scroll' ? '#6ac8ff' : '#4dff8a';
         const halo = glowSprite(color, 1.7, 0.36);
         halo.position.y = 0.12;
         root.add(halo);
-        const rare = u.kind === 'item' && ['Overclocked', 'Legendary'].includes(u.item.prefix);
-        if (rare) {
+        const rare = u.kind === 'item' && ['Epic', 'Legendary'].includes(Rarity.of(u.item));
+        if (rare || u.questId) {
           const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.22, 4.5, 10, 1, true), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false }));
           beam.position.y = 2.25;
           root.add(beam);
         }
-        return { type: 'loot', root, spin, waiting };
+        const labelBackground = u.kind === 'item' ? itemBackground(u.item) : undefined;
+        return { type: 'loot', root, spin, waiting, labelBackground };
       });
       if (vis.waiting && hasModel(vis.waiting)) {
         // Replace the cutout without interrupting the drop's bob or rarity effects.
@@ -562,23 +557,32 @@ export class View {
     const cam = this.camera;
     if (game.state === 'title' || game.state === 'create') {
       const create = game.state === 'create';
-      const pos = create ? [2.35, 2.5, 8.6] : [0.2, 3.3, 11.6];
-      const look = create ? [2.35, 1.3, 1.2] : [0.5, 2.25, -2];
-      // keep the whole scene in frame on narrow windows
-      const pull = Math.max(1, 1.6 / cam.aspect);
-      this.v.set(look[0] + (pos[0] - look[0]) * pull, look[1] + (pos[1] - look[1]) * pull, look[2] + (pos[2] - look[2]) * pull);
-      if (this.snap) cam.position.copy(this.v);
-      else cam.position.lerp(this.v, Math.min(1, dt * 4));
-      if (!create) cam.position.x += Math.sin(this.time * 0.25) * 0.006;
-      cam.lookAt(look[0], look[1], look[2]);
+      // Keep the models to the right of the menu or above it in portrait.
+      const portrait = cam.aspect < 1;
+      const x = portrait ? (create ? 3.02 : 2.33)
+        : create ? 2.35 : 2.9 - 1.3 * cam.aspect;
+      const y = portrait ? (create ? -.24 : 1.26) : (create ? 1.3 : 2.06);
+      const z = portrait ? (create ? 15 : 13.7)
+        : (create ? 8.6 : 10.3) + Math.max(0, 1.45 - cam.aspect) * 5;
+      const eye = portrait ? (create ? .64 : .52) : (create ? 1.31 : 1.41);
+      const pan = create ? -.62 : portrait ? .92 : .35;
+      const k = this.snap || portrait !== this.titlePortrait ? 1 : 1 - Math.pow(.0015, dt);
+      cam.position.lerp(this.v.set(x - pan, eye, z), k);
+      this.titleAim ??= new THREE.Vector3();
+      this.titleAim.lerp(this.v.set(x, y, 1.2), k);
+      cam.lookAt(this.titleAim);
+      this.titlePortrait = portrait;
+      const tower = this.level.skyline.position;
+      tower.z += ((portrait ? -32 : create ? -15 : 0) - tower.z) * k;
       this.focus.set(1.5, 0, 0);
       this.snap = false;
       return;
     }
     const p = game.player;
     const pub = game.state === 'town';
-    // Frame the bar and the eastbound lane above the action bar.
-    const tx = p.x / S() + (pub ? .45 : .55), tz = p.y / S() + (pub ? -1.35 : .55);
+    // Look slightly ahead so the back wall stays above the action bar.
+    const plaza=pub ? Math.max(0,1-Math.hypot(p.x-Town.spawn.x,p.y-Town.spawn.y)/(4*CONFIG.TILE)) : 0;
+    const tx = p.x / S() + (pub ? .45+plaza : .55), tz = p.y / S() + (pub ? -1.35+1.68*plaza : .55);
     const height = pub ? 1.12 : .8;
     if (this.snap) this.focus.set(tx, height, tz);
     else {
@@ -588,7 +592,7 @@ export class View {
       this.focus.y = height;
     }
     this.snap = false;
-    const dist = (pub ? 30 : 19.8) * this.zoom * Math.max(1, 1.35 / cam.aspect);
+    const dist = (pub ? 30+3.8*plaza : 19.8) * this.zoom * Math.max(1, 1.35 / cam.aspect);
     // Keep the playable deck clear of fog when zooming out or in portrait.
     if (this.scene.fog && this.theme.rift) {
       this.scene.fog.near = dist + 3;
@@ -638,6 +642,7 @@ export class View {
     if (!this.level) return;
     this.time += dt;
     this.frame = (this.frame || 0) + 1;
+    if (this.level.seal) this.level.seal.visible = game.bossAlive();
     this.level.update(dt);
     this._syncHero(dt, game);
     this._syncPet(dt, game);
@@ -648,7 +653,6 @@ export class View {
     }
     this._syncNpcs(dt, game);
     this._sweep(game);
-    if (this.level.seal) this.level.seal.visible = game.bossAlive();
     this._updateEffects(dt, game);
     this._updateCamera(dt, game);
     if (this.theme.rift) this._cullEnemies();
@@ -692,6 +696,13 @@ export class View {
         if (!e.dead && vis) consider({ type: 'enemy', ref: e }, this._over(mx, my, e.x, e.y, vis.model.height, e.radius));
       }
       if (best) return best;
+      // Use the actual painted positions, including offsets for stacked loot.
+      for (const { ref, x, y, w, h } of this.pickupLabels) {
+        if (Math.abs(mx - x) <= w / 2 && Math.abs(my - y) <= h / 2 &&
+            !ref.dead && game.pickups.includes(ref)) {
+          return { type: 'pickup', ref, x: ref.x, y: ref.y };
+        }
+      }
       for (const u of game.pickups) {
         const s = this.project(u.x, u.y, 0.45);
         const d = Math.hypot(s.x - mx, s.y - my);
@@ -707,8 +718,13 @@ export class View {
     for (const tag of this._townTags()) {
       if (!game.ui?.mapOpen && tag.visible && Math.abs(mx - tag.x) <= tag.w / 2 && Math.abs(my - tag.y) <= tag.h / 2) return tag.hit;
       const { x, y, type } = tag.hit;
-      if (type === 'npc') consider(tag.hit, this._over(mx, my, x, y, 2.7, 18));
-      else if (type === 'chest') consider(tag.hit, this._over(mx, my, x, y, 1.4, 24));
+      if (type === 'npc') {
+        const npc = tag.hit.ref;
+        consider(tag.hit, this._over(mx, my, npc.x, npc.y, 2.7, 18));
+        const station = npc.counter || npc.terminal;
+        if (station) consider(tag.hit, this._over(mx, my, station.x, station.y, npc.counter ? 1.4 : 2.65, 24));
+      }
+      else if (type === 'chest') consider(tag.hit, this._over(mx, my, x, y, 2.8, 30));
       else {
         // Both the upright ring and the walkable pad lead to the same destination.
         consider(tag.hit, this._over(mx, my, Town.gate.x, Town.gate.y, 4.5, 42));
@@ -722,25 +738,43 @@ export class View {
   _townTags() {
     const ui = Math.max(.82, Math.min(1.38, this.h / 760));
     const tags = [];
+    const hero=this.hero?.root.position;
+    const room=hero && Town.areaAt(hero.x/2,hero.z/2);
     const tag = (type, target, name, title, height, width, anchor = target) => {
+      // Avoid advertising shops across the gap through other buildings.
+      const destination=Town.areaAt(anchor.x/CONFIG.TILE,anchor.y/CONFIG.TILE);
+      if (hero && room!==destination && !(room?.outdoor && destination?.outdoor)
+          && Math.hypot(anchor.x/S()-hero.x,anchor.y/S()-hero.z)>8) return;
       const s = this.project(anchor.x, anchor.y, height);
       const w = width * ui, h = (title ? 35 : 24) * ui;
+      // Leave the monitor and pub sign visible, with the marker over the NPC.
+      const markerOffset = target.terminal || target.id === 'angie' ? w*.39 : 0;
+      s.x -= markerOffset;
       if (s.front && s.x > -w && s.x < this.w + w && s.y > 0 && s.y < this.h + h) {
         const visible = s.x > w/2 && s.x < this.w-w/2 && s.y > h && s.y < this.h;
-        tags.push({ name, title, x: Math.round(s.x), y: Math.round(s.y - h / 2), ui, w, h, visible,
-          hit: { type, x: target.x, y: target.y, ref: type === 'npc' ? target : undefined } });
+        const approach = target.counter || target;
+        tags.push({ name, title, x: Math.round(s.x), y: Math.round(s.y - h / 2), ui, w, h, visible, markerOffset,
+          hit: { type, x: approach.x, y: approach.y, ref: type === 'npc' ? target : undefined } });
       }
     };
-    for (const n of Town.npcs) tag('npc', n, n.name, n.title, n.id === 'armor' ? 3.1 : 2.86, n.id === 'arms' ? 88 : 76);
+    for (const n of Town.npcs) {
+      if(n.offer && !n.look?.ready)continue;
+      const width = Math.max(76, 20 + n.name.length * 8.6, 18 + n.title.length * 6.4);
+      // Allow for the axe and sword carried over the merchants' shoulders.
+      const height = n.id === 'oracle' || n.id === 'fence' ? 4.1
+        : n.id === 'armor' || n.id === 'arms' ? 3.1 : 2.86;
+      const title=n.offer ? (n.offer.taken?'Accepted':'!  '+n.title) : n.title;
+      tag('npc', n, n.name, title, height, width);
+    }
     tag('portal', Town.portal, 'Rift Door', '', 5.55, 89, Town.gate);
-    tag('chest', Town.chest, 'Stash', '', 1.6, 62);
+    tag('chest', Town.chest, 'Terminal', 'Stash & Intel', 3.75, 105);
     return tags;
   }
 
-  _townLabel({ name, title, x, y, w, h, ui, hit }, hover) {
+  _townLabel({ name, title, x, y, w, h, ui, hit, markerOffset }, hover) {
     const g = this.g;
     const over = hover && hover.type === hit.type && hover.ref === hit.ref;
-    const ink = hit.type === 'portal' ? '#7df9ff' : '#ffd587';
+    const ink = hit.type === 'portal' ? '#7df9ff' : hit.ref?.offer ? '#95f3cf' : '#ffd587';
     g.save();
     g.translate(x, y);
     g.beginPath();
@@ -763,21 +797,21 @@ export class View {
       g.fillStyle = '#dfd6ee';
       g.fillText(title, 0, 8*ui);
     }
-    g.translate(0, b);
+    g.translate(markerOffset, b);
     g.rotate(Math.PI / 4);
     g.fillStyle = ink;
     g.fillRect(-2*ui,-2*ui,4*ui,4*ui);
     g.restore();
   }
 
-  _label(text, x, y, color, size = 14, plate = true) {
+  _label(text, x, y, color, size = 14, plate = true, width, background) {
     const g = this.g;
-    g.font = `bold ${size}px "Palatino Linotype", "Book Antiqua", Georgia, serif`;
+    g.font = labelFont(size);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     if (plate) {
-      const w = g.measureText(text).width + 16;
-      g.fillStyle = 'rgba(14,9,6,0.78)';
+      const w = width ?? g.measureText(text).width + 16;
+      g.fillStyle = background || 'rgba(14,9,6,0.78)';
       g.fillRect(x - w / 2, y - size * 0.8, w, size * 1.6);
       g.strokeStyle = 'rgba(201,150,78,0.75)';
       g.lineWidth = 1;
@@ -792,6 +826,7 @@ export class View {
 
   _drawOverlay(game) {
     const g = this.g;
+    this.pickupLabels.length = 0;
     g.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
     g.clearRect(0, 0, this.w, this.h);
     if (game.state !== 'run' && game.state !== 'town' && game.state !== 'death') return;
@@ -805,9 +840,11 @@ export class View {
     } else {
       for (const e of game.enemies) {
         const vis = this.visuals.get(e);
-        if (!vis || e.isBoss || (e.hp >= e.maxHp && !(hover && hover.ref === e))) continue;
-        const s = this.project(e.x, e.y, vis.model.height + 0.18);
-        const w = (e.isElite ? 62 : 44) * ui;
+        if (!vis || (!e.questId && (e.isBoss || (!e.mark && e.hp >= e.maxHp && !(hover && hover.ref === e))))) continue;
+        const s = this.project(e.x, e.y, vis.model.height * (e.questId ? 1.38 : 1) + 0.18);
+        if (e.questId) this._label('◆ ' + e.name, s.x, s.y - 15 * ui, '#ffda76', 14 * ui);
+        if (e.mark) this._label('◆ ' + e.mark.name, s.x, s.y - 15 * ui, e.mark.color, 13 * ui);
+        const w = (e.isElite || e.mark ? 62 : 44) * ui;
         g.fillStyle = 'rgba(0,0,0,0.75)';
         g.fillRect(s.x - w / 2 - 1, s.y - 1, w + 2, 7 * ui);
         g.fillStyle = '#c8222a';
@@ -817,25 +854,35 @@ export class View {
       const labels = [];
       for (const u of game.pickups) {
         const over = hover && hover.ref === u;
-        if (!over && (u.kind !== 'item' || Math.hypot(u.x - p.x, u.y - p.y) > 150)) continue;
+        if (!over && !u.questId && (u.kind !== 'item' || Math.hypot(u.x - p.x, u.y - p.y) > 150)) continue;
         const s = this.project(u.x, u.y, 1.2);
-        const name = u.kind === 'item' ? u.item.name : u.kind === 'scroll' ? 'Town Scroll' : 'Repair Orb';
-        labels.push({ name, x: s.x, y: s.y, color: u.kind === 'item' ? itemColor(u.item) : '#a8e8ff' });
+        const tier = u.kind === 'item' ? Rarity.of(u.item) : null;
+        const name = tier ? (tier === 'Common' || u.item.prefix === 'Legendary' ? '' : tier + ' · ') + u.item.name
+          : u.kind === 'scroll' ? 'Town Scroll' : 'Repair Orb';
+        labels.push({ ref: u, name:u.questId?'◆ '+u.name:name, x: s.x, y: s.y, color: u.questId ? '#ffda76' : u.kind === 'item' ? itemColor(u.item) : '#a8e8ff' });
       }
       labels.sort((a, b) => b.y - a.y);
-      const gap = 22 * ui;
-      labels.forEach((l, i) => {
-        for (let again = true; again; ) {
-          again = false;
-          for (const o of labels.slice(0, i)) {
-            if (Math.abs(o.x - l.x) < 150 * ui && Math.abs(o.y - l.y) < gap) { l.y = o.y - gap; again = true; }
-          }
+      const gap = 22 * ui, size = 12.5 * ui;
+      g.font = labelFont(size);
+      // Keep placed labels in screen order. Each overlap can only push the
+      // new label upward, so fractional pixel gaps never need a retry loop.
+      const placed = [];
+      for (const l of labels) {
+        l.w = g.measureText(l.name).width + 16;
+        l.h = size * 1.6;
+        for (const o of placed) {
+          if (l.y >= o.y + gap) break;
+          if (Math.abs(o.x - l.x) < (o.w + l.w) / 2 + 2 * ui) l.y = Math.min(l.y, o.y - gap);
         }
-        this._label(l.name, l.x, l.y, l.color, 12.5 * ui, true);
-      });
+        let i = placed.length;
+        while (i > 0 && placed[i - 1].y < l.y) i--;
+        placed.splice(i, 0, l);
+        this._label(l.name, l.x, l.y, l.color, size, true, l.w, this.visuals.get(l.ref)?.labelBackground);
+        if (l.ref.kind === 'item'||l.ref.questId) this.pickupLabels.push(l);
+      }
       if (hover && hover.type === 'stairs') {
         const s = this.project(hover.x, hover.y, 1.7);
-        this._label(game.bossAlive() ? 'Sealed: defeat the Gatekeeper' : 'Stairs to Level ' + (game.run.depth + 1), s.x, s.y, '#ffd87a', 14 * ui);
+        this._label(game.bossAlive() ? game.sealMessage : 'Stairs to Level ' + (game.run.depth + 1), s.x, s.y, '#ffd87a', 14 * ui);
       }
       if (game.floor && game.floor.shrine) {
         const sh = game.floor.shrine;

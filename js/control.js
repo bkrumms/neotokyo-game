@@ -36,7 +36,7 @@ export class Controller {
 
     if (clicked) {
       this.attackDelay = null;
-      if (inRun && m.shift) {
+      if (inRun && m.ctrl) {
         this.cmd = null;
         this.attackDelay = 0;
       } else if (inRun && hover && hover.type === 'enemy') {
@@ -64,11 +64,11 @@ export class Controller {
 
     if (this.target && (this.target.dead || !game.enemies.includes(this.target))) this.cmd = null;
     if (inRun && this.attackDelay != null) {
-      if (m.shift) this.cmd = null;
+      if (m.ctrl) this.cmd = null;
       else if (!this.target && hover?.type === 'enemy' && !hover.ref.dead) {
         this.cmd = { type: 'attack', enemy: hover.ref, repath: 0 };
       }
-      this.attackDelay = m.shift || this.target ? 0 : Math.max(0, this.attackDelay - dt);
+      this.attackDelay = m.ctrl || this.target ? 0 : Math.max(0, this.attackDelay - dt);
     }
 
     // keyboard movement is screen-relative and cancels any click order
@@ -81,6 +81,7 @@ export class Controller {
     }
 
     if (this.cmd) this.follow(dt, game, grid, intent);
+    intent.sprint = m.shift && (intent.mx !== 0 || intent.my !== 0);
 
     // Attack independently of pathfinding, even when the target dies or is out of reach.
     if (inRun && this.attackDelay === 0) {
@@ -171,7 +172,8 @@ export class Controller {
     const d = Math.hypot(wp.x - p.x, wp.y - p.y);
     intent.mx = (wp.x - p.x) / d;
     intent.my = (wp.y - p.y) / d;
-    if (c.path.length === 1) intent.maxStep = d;
+    // A sprint can cross a corner waypoint in a single frame.
+    intent.maxStep = d;
     // give up if something keeps us from moving
     const moved = this.last ? Math.hypot(p.x - this.last.x, p.y - this.last.y) : 9;
     this.stuck = moved < p.speed * dt * 0.2 ? this.stuck + dt : 0;

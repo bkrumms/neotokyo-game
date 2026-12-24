@@ -17,7 +17,7 @@ var ITEM_SIZES = {
   ring: [1, 1], charm: [1, 1], belt: [2, 1], core: [1, 1], idol: [1, 1],
 };
 
-var SLOT_SIZES = { weapon: [1, 3], armor: [2, 2], pants: [2, 2], helm: [2, 2], accessory: [1, 1] };
+var SLOT_SIZES = { weapon: [1, 3], armor: [2, 2], pants: [2, 2], helm: [2, 2], accessory: [1, 1], chip: [1, 1] };
 
 var Bag = {
   size: function (item) {

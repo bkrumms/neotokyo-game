@@ -16,14 +16,15 @@ function armSolvers(hero) {
     const wristAxis = palm.normalize();
     const reach = new Vector3(), bend = new Vector3(), joint = new Vector3(), hand = new Vector3();
     const world = new Quaternion();
-    return function solve(target) {
+    return function solve(target, walk = 0) {
       hand.copy(target);
       reach.subVectors(hand, arm.position);
       const d = Math.max(.001, reach.length());
       reach.divideScalar(d);
       const along = MathUtils.clamp((upper*upper - lower*lower + d*d) / (2*d), -upper, upper);
-      // Direct the elbows out and down. Preserve both segment lengths.
-      bend.set(side * .84, -.74, -.36);
+      // Steer the elbow down and back while travelling, with clearance
+      // for the ribs. The palm stays on its target throughout the blend.
+      bend.set(side * (.84-.64*walk), -.74-.26*walk, -.36-.31*walk);
       bend.addScaledVector(reach, -bend.dot(reach)).normalize();
       joint.copy(reach).multiplyScalar(along).addScaledVector(bend, Math.sqrt(Math.max(0, upper*upper - along*along)));
       arm.quaternion.setFromUnitVectors(shoulderAxis, bend.copy(joint).normalize());
@@ -34,8 +35,29 @@ function armSolvers(hero) {
   });
 }
 
+// Both hands share a rigid object. If a reach would straighten an elbow
+// completely, move the whole grip back rather than letting one hand drift.
+function pairedGrip(hero) {
+  const arms = armSolvers(hero);
+  const reach = hero.elbowR.position.length() + hero.socket.position.length() - .002;
+  function clearance(hand, shoulder) {
+    const x = hand.x - shoulder.x, y = hand.y - shoulder.y;
+    return hand.z - shoulder.z - Math.sqrt(Math.max(0, reach*reach - x*x - y*y));
+  }
+  return (right, left, walk) => {
+    const back = Math.max(0, clearance(right,hero.armR.position), clearance(left,hero.armL.position));
+    right.z -= back;
+    left.z -= back;
+    // The off hand reaches across the chest. Keep more elbow clearance
+    // on that side than on the trigger or pommel side.
+    const rotation = arms[0](right, walk*.56);
+    arms[1](left, walk*.21);
+    return rotation;
+  };
+}
+
 export function heavyGrip(hero, separation, style) {
-  const arms = armSolvers(hero), hand = new Vector3();
+  const palms = pairedGrip(hero), hand = new Vector3(), support = new Vector3();
   const mid = new Vector3(), axis = new Vector3(), face = new Vector3(), edge = new Vector3();
   const basis = new Matrix4(), rotation = new Quaternion();
   return function pose(st, breath) {
@@ -44,22 +66,32 @@ export function heavyGrip(hero, separation, style) {
     const w = smooth(Math.min(p/CONFIG.MELEE_START, (1-p)/(1-CONFIG.MELEE_END)));
     const overhead = step === 2;
     const mass = style === 'buster' ? 1 : style === 'charge' ? .8 : .45;
-    const stride = (hero.blend || 0) * Math.sin(hero.phase || 0) * (1-w);
+    const walk = (hero.blend || 0) * (1-w);
+    const stride = (hero.walk?.drive ?? 0) * (1-w);
+    const rise = (hero.walk?.bounce ?? 0) * (1-w);
     if (style) {
       const turn = overhead ? .12 : (step === 1 ? -1 : 1) * (k-.5) * .68;
       hero.torso.rotation.set(w * (overhead ? k*.17-.04 : .05) * mass, turn*w*mass, 0);
       hero.head.rotation.y -= turn*w*mass*.7;
     }
-    const yaw = overhead ? .04 : (step === 1 ? -1 : 1) * (k - .5) * 1.92;
-    const pitch = overhead ? 1.53 - 1.83*k : .43 - .61*k;
+    const yaw = overhead ? .04 : (step === 1 ? -1 : 1) * (k - .5) * 1.52;
+    const pitch = overhead ? 1.48 - 1.64*k : .43 - .58*k;
     const carry = st.pose === 'show' ? .81 : style === 'buster' ? .55 : .69;
-    const a = MathUtils.lerp(1.17, yaw, w), b = MathUtils.lerp(carry + breath, pitch, w);
+    // Brace the broad blade diagonally across the body. The axe sits
+    // lower and further out, while the long saber rides almost upright.
+    const high = style === 'red';
+    const a = MathUtils.lerp(1.17, yaw, w) - (high ? .39 : .16)*walk - .057*stride;
+    const b = MathUtils.lerp(carry + breath, pitch, w)
+      + (high ? .32 : style === 'buster' ? .18 : -.10)*walk + .038*stride - .025*rise;
     axis.set(Math.sin(a)*Math.cos(b), Math.sin(b), Math.cos(a)*Math.cos(b));
     mid.set(-.036 + w*.04, .335 + breath + .024*stride + w*(overhead ? .46-.35*k : .14-.1*k),
       .395 + w*(overhead ? -.08+.1*k : .018));
+    mid.x -= .05*walk + .032*stride;
+    mid.y += (high ? .082 : .032)*walk - .016*rise;
+    mid.z += .038*walk + .027*stride;
     if (st.cast != null) mid.y += .32 * Math.sin(Math.min(1, st.cast) * Math.PI);
-    const right = arms[0](hand.copy(mid).addScaledVector(axis, -separation/2));
-    arms[1](hand.copy(mid).addScaledVector(axis, separation/2));
+    const right = palms(hand.copy(mid).addScaledVector(axis, -separation/2),
+      support.copy(mid).addScaledVector(axis, separation/2), walk);
     // Roll the broad face into view on carry and turn the edge into each cut.
     face.set(Math.cos(a), 0, -Math.sin(a));
     face.applyAxisAngle(axis, MathUtils.lerp(-.22, overhead ? 0 : (step === 1 ? -1 : 1)*1.23, w));
@@ -97,17 +129,33 @@ const transitions = [
   [ .05, .42, .41,  .50,  .71, .16,   0], // drop on the left
   null
 ];
+// A one-handed weapon only needs a guard during attacks and at rest.
+// Blend back to the free arm's existing stride without detaching the wrist.
+function guardArm(hero, solve) {
+  const upper = new Quaternion(), lower = new Quaternion();
+  return (target, swing) => {
+    if (swing >= 1) return;
+    upper.copy(hero.armL.quaternion);
+    lower.copy(hero.elbowL.quaternion);
+    solve(target);
+    hero.armL.quaternion.slerp(upper, swing);
+    hero.elbowL.quaternion.slerp(lower, swing);
+  };
+}
+
 export function bladeGrip(hero, style) {
-  // The flexible weapon uses the same one-handed socket and arm solver.
-  if (style==='whip') return whipGrip(hero,armSolvers(hero));
   const stance = bladeStances[style];
-  if (!stance) return null;
-  const [right, left] = armSolvers(hero);
+  if (!stance && style !== 'whip') return null;
+  const [right, solve] = armSolvers(hero);
+  const left = guardArm(hero, solve);
+  if (style==='whip') return whipGrip(hero,[right,left]);
   const hand = new Vector3(), guard = new Vector3(), axis = new Vector3();
   const face = new Vector3(), edge = new Vector3(), basis = new Matrix4();
   const rotation = new Quaternion();
-  const rest = [-.39,.235,.305,0,stance.yaw,stance.pitch,-.19];
-  let link = null, blend = 0;
+  // Town characters have individual idle grips.
+  // The tuple is palm XYZ, torso twist, then blade yaw, pitch and roll.
+  const rest = hero.spec.bladeRest || [-.39,.235,.305,0,stance.yaw,stance.pitch,-.19];
+  let link = null, blend = 0, running = 0;
   return function pose(st, breath, dt = 1/60) {
     const p = st.swing ?? 0, step = st.swingStep || 0;
     const [side,vertical,roll] = cuts[step];
@@ -127,22 +175,34 @@ export function bladeGrip(hero, style) {
     // from that exact pose, including the frames after cooldown ends.
     if (st.swing == null || (!st.chaining && p > end)) blend = MathUtils.damp(blend,0,22,dt);
     const at = (i,target) => MathUtils.lerp(MathUtils.lerp(rest[i],link?.[i] ?? rest[i],blend),target,w);
-    const stride = hero.blend * Math.sin(hero.phase) * (1-w);
+    // Let the free arm drive forward opposite the sword. Suppress the
+    // walking offsets during the transfer between two consecutive cuts.
+    const carry = (1-w)*(1-blend);
+    // Let the blade settle slightly behind the hips when changing pace.
+    running = MathUtils.damp(running, hero.blend, 21, dt);
+    const walk = running * carry;
+    const stride = (hero.walk?.drive ?? 0) * carry;
+    const rise = (hero.walk?.bounce ?? 0) * carry;
+    const low = style === 'katana' || style === 'fork';
     const cast = st.cast == null ? 0 : Math.sin(st.cast*Math.PI);
     const twist = at(3,overhead ? .23 : .20+.34*x);
     hero.torso.rotation.set(w*(overhead ? -.075+.16*k : -.045*y), twist, -.045*x*w);
     hero.head.rotation.y -= twist*.7;
     const extension = 4*k*(1-k);
-    hand.set(at(0,overhead ? -.133 : -.214+.28*x),
-      at(1,overhead ? .85-.66*k : .40+.255*y) + breath+.028*stride+.25*cast,
-      at(2,(overhead ? .43 : .38)+.204*extension));
-    guard.set(.36+.105*w, .19+.17*w+.28*cast, .16+.044*stride-.13*w);
-    const wrist = right(hand);
-    left(guard);
-    const yaw = at(4,overhead ? -.17 : x*(stance.arc*.5-.29)-.17);
+    hand.set(at(0,overhead ? -.133 : -.214+.28*x)+.018*stride,
+      at(1,overhead ? .85-.66*k : .40+.255*y) + breath+.25*cast
+        - (low ? .15 : .13)*walk+.05*stride-.012*rise,
+      at(2,(overhead ? .43 : .38)+.204*extension) - .055*walk+.12*stride);
+    // Keep the off hand clear as the sword passes across the body.
+    guard.set(.36+(.085+.046*x)*w, .19+(.21-.075*y)*w+.28*cast, .16-(.14+.111*x)*w);
+    const wrist = right(hand, walk);
+    if (!hero.spec.bladeRest) left(guard, hero.blend*carry*(1-cast));
+    const yaw = at(4,overhead ? -.17 : x*(stance.arc*.5-.47)-.17)
+      + (low ? .085 : .23)*walk + .054*stride;
     // Recover the longer hooked point a little earlier above the floor.
-    const overheadPitch = 1.36-(style==='hook' ? 1.76 : 1.82)*k;
-    const pitch = at(5,overhead ? overheadPitch : .12+.57*y+.2*stance.tilt) + .04*stride+breath;
+    const overheadPitch = 1.34-(style==='hook' ? 1.55 : 1.61)*k;
+    const pitch = at(5,overhead ? overheadPitch : .17+.52*y+.2*stance.tilt)
+      + (low ? -.135 : .062)*walk + .104*stride - .026*rise + breath;
     axis.set(Math.sin(yaw)*Math.cos(pitch), Math.sin(pitch), Math.cos(yaw)*Math.cos(pitch));
     face.set(Math.cos(yaw), 0, -Math.sin(yaw));
     face.applyAxisAngle(axis, at(6,roll));
@@ -150,13 +210,6 @@ export function bladeGrip(hero, style) {
     rotation.setFromRotationMatrix(basis.makeBasis(face, axis, edge));
     hero.socket.quaternion.copy(wrist).invert().multiply(rotation);
     hero.held.quaternion.identity();
-    // Load the knees on the low side of the cut, then rise with the edge.
-    const bend = w*(1-hero.blend)*(.17-.105*y);
-    hero.legL.rotation.x -= bend;
-    hero.legR.rotation.x -= bend;
-    hero.kneeL.rotation.x += 2*bend;
-    hero.kneeR.rotation.x += 2*bend;
-    hero.hips.position.y -= .8*(1-Math.cos(bend));
   };
 }
 
@@ -165,7 +218,16 @@ export function bladeGrip(hero, style) {
 export function fistGrip(hero) {
   const [right, left] = armSolvers(hero);
   const target = new Vector3(), guard = new Vector3();
-  return function pose(st, breath) {
+  const arms = hero.held ? null : [hero.armL,hero.elbowL,hero.armR,hero.elbowR];
+  const rest = arms?.map(()=>new Quaternion());
+  return function pose(st, breath, dt) {
+    // With empty hands the arms swing freely until an attack begins.
+    if (arms) {
+      const ready = st.swing != null;
+      hero.punchGuard = MathUtils.damp(hero.punchGuard || 0,ready ? 1 : 0,ready ? 30 : 16,dt);
+      if (hero.punchGuard < .001) return;
+      for (let i=0;i<arms.length;i++) rest[i].copy(arms[i].quaternion);
+    }
     const step = st.swingStep || 0;
     const p = st.swing ?? 0;
     const wind = smooth(p / CONFIG.MELEE_START);
@@ -176,9 +238,11 @@ export function fistGrip(hero) {
     const strike = release * (1 - recover);
     const arc = 4 * release * (1 - release);
     const cast = st.cast == null ? 0 : Math.sin(st.cast * Math.PI);
-    const bob = breath + .022 * hero.blend * Math.sin(hero.phase);
+    const walk = 1 - Math.max(load,strike);
+    const guardShift = (hero.walk?.drive ?? 0)*walk;
+    const bob = breath - .025*(hero.walk?.bounce ?? 0)*walk;
     // Straight, crossing hook, rising uppercut. Keep the opposite glove high.
-    target.set(-.257, .52 + bob, .396);
+    target.set(-.257+.023*guardShift, .52 + bob+.047*guardShift, .396+.066*guardShift);
     if (step === 0) {
       target.x -= .09 * load - .069 * strike;
       target.y += .025 * strike;
@@ -192,13 +256,17 @@ export function fistGrip(hero) {
       target.y += .256 * strike - .348 * load;
       target.z += .105 * strike - .072 * load + .083 * arc;
     }
-    const twist = .16 - .25 * load + (step === 1 ? .38 : .19) * strike;
+    const twist = (.16 - .25 * load + (step === 1 ? .38 : .19) * strike) * (hero.punchGuard ?? 1);
     hero.torso.rotation.set(-.06 * load + .08 * strike, twist, 0);
     hero.head.rotation.y -= twist * .8;
     target.y += cast * .29;
-    guard.set(.256, .625 + bob + cast * .24, .412 - .026 * strike);
-    right(target);
-    left(guard);
+    guard.set(.256+.023*guardShift, .625 + bob + cast * .24-.046*guardShift, .412 - .026 * strike-.074*guardShift);
+    right(target, hero.blend*walk);
+    left(guard, hero.blend*walk);
+    if (arms) {
+      for (let i=0;i<arms.length;i++) arms[i].quaternion.slerp(rest[i],1-hero.punchGuard);
+      return;
+    }
     hero.socket.rotation.set(0, 0, Math.PI);
     hero.held.quaternion.identity();
   };
@@ -221,7 +289,7 @@ export function gunGrip(hero, notes) {
   const stance = gunStances[notes?.gunPose];
   if (!stance || !notes.supportPoint) return null;
   const offhand = new Vector3().fromArray(JSON.parse(notes.supportPoint));
-  const [rightArm, leftArm] = armSolvers(hero);
+  const palms = pairedGrip(hero);
   const trigger = new Vector3(), support = new Vector3();
   const forward = new Vector3(), side = new Vector3(), down = new Vector3();
   const rotation = new Quaternion(), basis = new Matrix4();
@@ -235,11 +303,16 @@ export function gunGrip(hero, notes) {
     ready = firing ? 1 : MathUtils.damp(ready, target, target ? 23 : 9, dt);
     const p = st.swing ?? 1;
     const recoil = smooth(p/.095) * (1 - smooth((p-.095)/.39));
-    const stride = hero.blend * Math.sin(hero.phase) * (1-ready);
+    const walk = (hero.blend || 0) * (1-ready);
+    const stride = (hero.walk?.drive ?? 0) * (1-ready);
+    const rise = (hero.walk?.bounce ?? 0) * (1-ready);
     const lift = st.cast == null ? 0 : Math.sin(st.cast*Math.PI);
-    const t = stance.turn + .035*stride;
-    const yaw = t + (1-ready)*(shoulder ? .035 : .24) + .012*stride;
-    const pitch = (1-ready)*(stance.down + breath + .032*stride) + stance.climb*recoil + .18*lift;
+    const low = ['rotary','bfg','gravity'].includes(notes.gunPose);
+    const t = stance.turn + .033*stride;
+    const yaw = t + (1-ready)*(shoulder ? .035 : .24)
+      + (shoulder ? 0 : low ? .074 : -.108)*walk + .024*stride;
+    const pitch = (1-ready)*(stance.down + breath) + stance.climb*recoil + .18*lift
+      + (shoulder ? .15 : low ? .197 : .225)*walk + .034*stride - .016*rise;
     hero.torso.rotation.set(0, -t, 0);
     hero.head.rotation.y += t * (shoulder ? .79 : .9);
     forward.set(Math.sin(yaw)*Math.cos(pitch), Math.sin(pitch), Math.cos(yaw)*Math.cos(pitch));
@@ -253,13 +326,13 @@ export function gunGrip(hero, notes) {
       trigger.y += .159;
       trigger.addScaledVector(forward, .19).addScaledVector(down, .09);
     } else {
-      trigger.set(stance.x, MathUtils.lerp(stance.low, stance.high, ready)
-        + breath + .018*stride + .095*lift, stance.z);
+      trigger.set(stance.x-.018*stride, MathUtils.lerp(stance.low, stance.high, ready)
+        + (low ? .036 : .111)*walk + breath + .022*stride - .022*rise + .095*lift,
+        stance.z + (low ? .031 : .012)*walk + .022*stride);
     }
     trigger.addScaledVector(forward, -stance.kick*recoil);
     support.copy(offhand).applyQuaternion(rotation).add(trigger);
-    const right = rightArm(trigger);
-    leftArm(support);
+    const right = palms(trigger, support, walk);
     hero.socket.quaternion.copy(right).invert().multiply(rotation);
     hero.held.quaternion.identity();
   };

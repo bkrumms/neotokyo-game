@@ -18,7 +18,7 @@ function Pickup(x, y, opts) {
   this.fullWarned = false;
 }
 
-Pickup.prototype.update = function (dt, player, onItem) {
+Pickup.prototype.update = function (dt, player, onItem, onQuest) {
   if (this.dead || !player || player.dead) return;
   this.bob += dt * 4;
   var dx = player.x - this.x;
@@ -36,6 +36,11 @@ Pickup.prototype.update = function (dt, player, onItem) {
     AudioFX.pickup();
     FX.burst(this.x, this.y, '#00ff41', 8);
     FX.floatText(this.x, this.y - 12, 'REPAIR', '#00ff41');
+  } else if (this.kind === 'quest' && onQuest?.(this)) {
+    this.dead = true;
+    AudioFX.pickup();
+    FX.burst(this.x, this.y, '#ffd865', 14);
+    FX.floatText(this.x, this.y - 12, this.name, '#ffd865');
   } else if (this.kind === 'item' && this.item) {
     if (typeof onItem === 'function') {
       var ok = onItem(this.item);

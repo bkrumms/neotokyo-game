@@ -8,15 +8,28 @@
 var Meta = {
   data: null,
 
+  get breachKnown() {
+    const {campaign, deepest} = this.data;
+    return deepest >= CONFIG.TRACE_DEPTH || !!(campaign.reported || campaign.found || campaign.sealed);
+  },
+
   defaultData: function () {
     return {
       version: 1,
       gold: 50, // Bytes in town
       deepest: 0,
       dives: 0,
+      shopSeed: Math.floor(Math.random() * 0x100000000),
+      soldStock: [],
       kills: 0,
       bosses: 0,
-      questBossSlain: false,
+      campaign: {
+        depth: CONFIG.TRACE_DEPTH + 1 + Math.floor(Math.random() * CONFIG.BREACH_FLOORS),
+        reported: false,
+        found: false,
+        sealed: false,
+      },
+      retired: [],
       character: null, // serialized player town state
       stash: [],
     };
@@ -29,8 +42,17 @@ var Meta = {
       if (!raw) return;
       var parsed = JSON.parse(raw);
       if (parsed && parsed.version === 1) {
-        this.data = Object.assign(this.defaultData(), parsed);
+        const fresh = this.data;
+        const mission = parsed.campaign;
+        // A legacy Gatekeeper victory never counts as closing the UAEC breach.
+        if (!Number.isInteger(mission?.depth) || mission.depth <= CONFIG.TRACE_DEPTH ||
+            mission.depth > CONFIG.TRACE_DEPTH + CONFIG.BREACH_FLOORS) {
+          parsed.campaign = fresh.campaign;
+        } else mission.sealed = mission.sealed === true;
+        this.data = Object.assign(fresh, parsed);
+        if (!Array.isArray(this.data.retired)) this.data.retired = [];
         if (!Array.isArray(this.data.stash)) this.data.stash = [];
+        if (!Array.isArray(this.data.soldStock)) this.data.soldStock = [];
         ensureUniqueUids(this.data.stash);
         this.data.stash.forEach(ensureLook);
         Bag.arrangeStash(this.data.stash);
@@ -43,8 +65,10 @@ var Meta = {
   save: function () {
     try {
       localStorage.setItem(CONFIG.SAVE_KEY, JSON.stringify(this.data));
+      return true;
     } catch (e) {
       console.warn('Meta save failed', e);
+      return false;
     }
   },
 
@@ -72,6 +96,8 @@ var Meta = {
       mag: player.mag,
       lck: player.lck,
       unspent: player.unspent,
+      passives: player.passives.slice(),
+      weaponRanks: { ...player.weaponRanks },
       hp: player.hp,
       equipment: {
         weapon: serializeItem(player.equipment.weapon),
@@ -89,21 +115,30 @@ var Meta = {
       name: player.name,
       petName: player.petName || null,
       appearance: player.appearance,
-      questBossSlain: this.data.questBossSlain,
     };
-    this.save();
+    return this.save();
   },
 
-  /** Start over with a new hero. The previous save is kept under a "_prev" key. */
-  reset: function () {
+  /** Prepare a successor. The first saveCharacter commits the new save in one write. */
+  reset: function (retire = false) {
+    const old = this.data;
+    if (retire && !(old?.character && old.campaign?.sealed)) return false;
     try {
       var raw = localStorage.getItem(CONFIG.SAVE_KEY);
       if (raw) localStorage.setItem(CONFIG.SAVE_KEY + '_prev', raw);
     } catch (e) {
       console.warn('Meta backup failed', e);
+      if (retire) return false;
     }
     this.data = this.defaultData();
-    this.save();
+    this.data.retired = (old?.retired || []).slice();
+    if (retire) {
+      this.data.retired.unshift({
+        name:old.character.name, level:old.character.level, depth:old.campaign.depth,
+        deepest:old.deepest, kills:old.kills, dives:old.dives,
+      });
+    }
+    return true;
   },
 
   hasCharacter: function () {

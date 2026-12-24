@@ -1,8 +1,9 @@
 // The Fate-style pack: a grid where items take up real space, a paper doll and
 // the stash. Click an item to pick it up and click again to put it down (or
 // drag it). Right-click does the obvious thing: wear, sell, store, take off.
-import { itemIcon, heroFigure, itemColor } from '../render/icons.js';
+import { itemIcon, heroFigure, itemColor, itemBackground } from '../render/icons.js';
 import { heroSpec } from '../render/hero.js';
+import { socketPips } from './sockets.js';
 
 export const CELL = 32;
 const SLOTS = [['helm', 'Helm'], ['armor', 'Top'], ['pants', 'Pants'], ['weapon', 'Weapon'], ['accessory', 'Charm']];
@@ -41,6 +42,15 @@ export class Inventory {
     if (!node || node.dataset.where === 'shop') return;
     const item = this.ui.findItem(node.dataset.uid);
     if (!item) return;
+    if (this.ui.left === 'enchant') return this.selectEnchant(item);
+    if (this.ui.left === 'sockets') {
+      if (Chips.isChip(item)) this.game.installChip(this.ui.socketItem,item);
+      else if (Chips.capacity(item)) this.ui.socketItem = item;
+      else this.ui.toast('Identify the gear first');
+      this.ui.hideTip();
+      this.ui.refresh();
+      return;
+    }
     this.held = item;
     this.pickedAt = { ...this.mouse };
     this.ui.hideTip();
@@ -61,6 +71,11 @@ export class Inventory {
     const el = document.elementFromPoint(point.clientX, point.clientY);
     if (!el) return { type: 'none' };
     const item = this.held;
+    if (Chips.isChip(item)) {
+      const tile = el.closest('.item[data-uid]');
+      const host = tile && this.ui.findItem(tile.dataset.uid);
+      if (host && !Chips.isChip(host)) return {type:'socket', el:tile, host, ok:!Chips.blocker(host,item)};
+    }
     const grid = el.closest('[data-grid]');
     if (grid) {
       const where = grid.dataset.grid;
@@ -88,7 +103,9 @@ export class Inventory {
     const g = this.game;
     const target = this.targetAt(point);
     let next = null;
-    if (target.type === 'grid') {
+    if (target.type === 'socket') {
+      if (g.installChip(target.host, item)) this.ui.socketItem = target.host;
+    } else if (target.type === 'grid') {
       const result = g.placeAt(item, target.where, target.x, target.y, target.page);
       if (result === false) return;
       if (result !== true) next = result; // swapped: now holding what was underneath
@@ -109,8 +126,12 @@ export class Inventory {
 
   wear(item) {
     const g = this.game;
+    if (Chips.isChip(item)) {
+      this.ui.open('sockets');
+      return false;
+    }
     if (!item.identified) {
-      this.ui.toast('Identify it first (see Nyx)');
+      this.ui.toast('Identify it first (see Seize)');
       return false;
     }
     if (g.whereIs(item) === 'stash' && !g.unstash(item)) return false;
@@ -128,6 +149,15 @@ export class Inventory {
   }
 
   /** Right-click. Returns true if it was handled. */
+  selectEnchant(item) {
+    this.ui.hideTip();
+    this.ui.enchantItem = Chips.capacity(item) ? item : null;
+    this.ui.enchantResult = null;
+    if (!this.ui.enchantItem) this.ui.toast(Chips.isChip(item) ? 'Choose gear to enchant' : 'Ask Seize to identify this first');
+    this.ui.refresh();
+    return true;
+  }
+
   context(e) {
     if (this.release()) {
       this.ui.refresh();
@@ -139,31 +169,38 @@ export class Inventory {
     const where = node.dataset.where;
     const g = this.game;
     if (!item || where === 'shop') return true;
+    if (this.ui.left === 'enchant') return this.selectEnchant(item);
+    const reading = this.ui.left === 'vendor' && this.ui.arg.shop === 'oracle' && !item.identified;
     if (where === 'worn') g.unequip(item.slot);
     else if (where === 'stash') g.unstash(item);
-    else if (this.ui.left === 'vendor') {
-      if (this.ui.arg.shop === 'oracle' && !item.identified) g.identify(item);
-      else g.sell(item);
-    } else if (this.ui.left === 'stash') g.stash(item, this.page);
+    else if (reading) g.identify(item);
+    else if (this.ui.left === 'vendor') g.sell(item);
+    else if (this.ui.left === 'stash') g.stash(item, this.page);
     else if (e.shiftKey && g.state === 'run') g.drop(item);
     else this.wear(item);
     this.ui.hideTip();
     this.ui.refresh();
+    if (reading) this.ui.moveTip(e);
     return true;
   }
 
   /** Move the picture on the cursor and light up where it would land. */
   follow() {
     const ghost = this.ui.el('held');
+    if (this.ui.left !== 'sockets' && this.ui.left !== 'enchant') {
+      for (const tile of this.ui.root.querySelectorAll('.chip-target')) tile.classList.remove('chip-target','bad');
+    }
     for (const aim of this.ui.root.querySelectorAll('.aim')) aim.hidden = true;
     for (const slot of this.ui.root.querySelectorAll('.slot')) slot.classList.remove('ok', 'bad');
     ghost.hidden = !this.held;
     if (!this.held) return;
     const s = Bag.size(this.held);
-    if (ghost.dataset.uid !== this.held.uid) {
+    const unknown = !this.held.identified;
+    if (ghost.dataset.uid !== this.held.uid || ghost.classList.contains('unknown') !== unknown) {
       ghost.dataset.uid = this.held.uid;
+      ghost.style.setProperty('--item-bg', itemBackground(this.held));
       ghost.innerHTML = itemImg(this.held);
-      ghost.classList.toggle('unknown', !this.held.identified);
+      ghost.classList.toggle('unknown', unknown);
     }
     const k = this.ui.scale;
     ghost.style.width = s.w * CELL + 'px';
@@ -177,15 +214,21 @@ export class Inventory {
       aim.className = 'aim ' + (t.ok ? 'ok' : 'bad');
       Object.assign(aim.style, { left: t.x * CELL + 'px', top: t.y * CELL + 'px', width: s.w * CELL + 'px', height: s.h * CELL + 'px' });
     } else if (t.type === 'slot') t.el.classList.add(t.ok ? 'ok' : 'bad');
+    else if (t.type === 'socket') {
+      t.el.classList.add('chip-target');
+      if (!t.ok) t.el.classList.add('bad');
+    }
   }
 
   // ── Windows ───────────────────────────────────────────────────────────────
 
   tile(item, where, style = '') {
     const p = this.game.player;
-    const cant = item.identified && !itemMeetsReqs(item, p.statsForReq());
-    const cls = [cant ? 'cant' : '', item.identified ? '' : 'unknown', this.held === item ? 'lifted' : ''].join(' ');
-    return `<button class="item ${cls}" style="--rare:${itemColor(item)};${style}" data-where="${where}" data-uid="${item.uid}">${itemImg(item)}</button>`;
+    const cant = item.identified && !Chips.isChip(item) && !p.canEquip(item);
+    const selected = this.ui.left === 'sockets' && this.ui.socketItem === item
+      || this.ui.left === 'enchant' && this.ui.enchantItem === item;
+    const cls = [cant ? 'cant' : '', item.identified ? '' : 'unknown', this.held === item ? 'lifted' : '', selected ? 'chip-target' : ''].join(' ');
+    return `<button class="item ${cls}" style="--rare:${itemColor(item)};--item-bg:${itemBackground(item)};${style}" data-rarity="${Rarity.of(item)}" data-where="${where}" data-uid="${item.uid}">${itemImg(item)}${socketPips(item)}</button>`;
   }
 
   grid(where, list, cols, rows, page) {
@@ -208,13 +251,19 @@ export class Inventory {
   packWindow() {
     const g = this.game, p = g.player, ui = this.ui;
     const worn = SLOTS.map(([slot, label]) => `<div class="slot slot-${slot}" data-slot="${slot}">${p.equipment[slot] ? this.tile(p.equipment[slot], 'worn') : `<small>${label}</small>`}</div>`).join('');
-    const hint = ui.left === 'vendor' ? Town.vendorInfo[ui.arg.shop].hint
+    const hint = ui.left === 'sockets' ? 'Click gear to select it. Click a chip to install it.'
+      : ui.left === 'enchant' ? 'Click identified gear to see the fee.'
+      : ui.left === 'vendor' ? Town.vendorInfo[ui.arg.shop].hint
       : ui.left === 'stash' ? 'Right-click or drag to move between pack and stash.'
         : g.state === 'run' ? 'Right-click to wear. Drag outside to drop.' : 'Click to pick up. Right-click to wear.';
     return ui.frame('Pack & Equipment', `
       <div class="doll"><img class="figure" src="${this.figureFor(p)}" alt="" draggable="false">${worn}</div>
       ${this.grid('bag', p.inventory, CONFIG.BAG_COLS, CONFIG.BAG_ROWS, 0)}
-      <div class="foot"><span class="gold">${Meta.data.gold} Bytes</span><span>Space ${Bag.used(p.inventory)} / ${CONFIG.BAG_COLS * CONFIG.BAG_ROWS}</span></div>
+      <div class="pack-links">
+        <button class="circuit-link" data-act="toggle:bonuses" data-tip="Item backgrounds count buffs and penalties. Green 1–3 · Blue 4–6 · Purple 7–9 · Yellow 10+">Gear bonuses <b>G</b></button>
+        <button class="circuit-link" data-act="toggle:sockets" data-tip="Install and eject chips. You can also drag a chip onto identified gear.">Chip sockets <b>▣</b></button>
+      </div>
+      <div class="foot"><span class="gold">${Meta.data.gold.toLocaleString('en-US')} Bytes</span><span>Space ${Bag.used(p.inventory)} / ${CONFIG.BAG_COLS * CONFIG.BAG_ROWS}</span></div>
       <p class="hint">${hint}</p>`, 'closeright');
   }
 
@@ -226,6 +275,7 @@ export class Inventory {
       <div class="tabs">${tabs}</div>
       ${this.grid('stash', stash, CONFIG.STASH_COLS, CONFIG.STASH_ROWS, this.page)}
       ${waiting.length ? `<p class="hint">${waiting.length} waiting for room:</p><div class="waiting">${waiting.slice(0, 16).map((it) => this.tile(it, 'stash')).join('')}</div>` : ''}
+      <button class="circuit-link" data-act="terminal:menu">Back to terminal <b>Firestorm</b></button>
       <p class="hint">The stash survives death.</p>`, 'closeleft');
   }
 }

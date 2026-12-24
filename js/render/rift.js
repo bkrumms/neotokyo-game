@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { surfaceKit, codeMaterial, dataDrift } from './riftArt.js';
 
 const styles = {
+  breach: {id:'UA',plate:'#546075',mid:'#34374c',edge:'#8996aa',line:'#ff503b',low:'#9b2929',warn:'#ffcb56',
+    bg:'#0d0e21',sky:'#b3d5ff',lamp:'#ff4a3a',key:'#fff1d4'},
   alley: {id:'A7',plate:'#536383',mid:'#3e4a67',edge:'#667794',line:'#30ff9b',low:'#18877a',warn:'#ffae58',
     bg:'#070922',sky:'#94b2ff',lamp:'#42ffb0',key:'#ffead6'},
   speakeasy: {id:'S9',plate:'#67496b',mid:'#493656',edge:'#84596b',line:'#ff42bb',low:'#963073',warn:'#ffba53',
@@ -270,6 +272,25 @@ export function furnishRift(floor,Level,Quads) {
   }
 
   const sx=floor.stairs.x/24,sz=floor.stairs.y/24;
+  if (floor.isBreach) {
+    // Inlaid arrows lead through the perimeter to the uplink.
+    for (let i=1;i<floor.rooms.length;i++) {
+      const from=floor.rooms[i-1],to=floor.rooms[i];
+      const dx=Math.sign(to.cx-from.cx),dz=Math.sign(to.cy-from.cy);
+      for(const d of [4,4.42,4.84]){
+        const x=from.cx*2+1+dx*d,z=from.cy*2+1+dz*d;
+        for(const s of [-1,1])box(x+s*dz*.32,.025,z-s*dx*.32,.74,.034,.105,a.warn,Math.atan2(dx,dz)+s*.52,true);
+      }
+    }
+    for (const s of [-1,1]) {
+      const x=sx+6+s*4.8,z=sz-12.62;
+      box(x,1.83,z,2.72,3.68,.32,dark);
+      for (let i=0;i<3;i++) for(const side of [-1,1])
+        box(x+side*.48,1.2+i*.69,z+.19,1.14,.26,.04,i===2?a.warn:a.line,0,true,0,side*-.49);
+      level.addLight(x,2.5,z+1,a.line,1.25);
+    }
+    level.breach=level.portal(sx,2.15,sz,.62,1.35,'#ffb33f','#ff3434');
+  }
   box(sx,-.53,sz,2,.05,2,dark);
   for(let i=0;i<6;i++){
     box(sx,-.49+i*.08,sz-.83+i/3,1.8,.16,.34,steel);
@@ -298,6 +319,7 @@ export function furnishRift(floor,Level,Quads) {
   level.seal=seal;
   seal.visible=false;
   level.animators.push(t=>{
+    if(level.breach) level.breach.disc.visible=level.breach.glow.visible=seal.visible;
     seal.rotation.y=t*1.7;down.visible=!seal.visible;down.position.y=.12*Math.sin(t*3);
   });
   level.addLight(sx,1.4,sz,'#ff9738',1.3);

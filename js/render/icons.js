@@ -12,7 +12,30 @@ const ACC_COLORS = { ring: '#37f0ff', charm: '#59ff9a', belt: '#ff8a3c', core: '
 
 /** Shapes for 'potion' | 'vial' | 'scroll' | 'orb' | 'heal', or a charm item. */
 function trinketParts(p, d) {
-  if (d === 'potion' || d === 'vial') {
+  if (d === 'quest') {
+    p.add(geo.box(.73,.86,.25,.057),'#845313',{p:[0,.52,0]});
+    p.add(geo.box(.61,.74,.27,.04),'#251c32',{p:[0,.52,0]});
+    for (const s of [-1,1]) {
+      p.lit(geo.box(.32,.32,.025,.018),'#ffdb64',{p:[0,.52,s*.142],r:[0,0,Math.PI/4]});
+      for(let j=0;j<4;j++)p.add(geo.box(.084,.17,.04,.006),'#e8a748',{p:[j*.12-.18,.15,s*.14]});
+    }
+  } else if (Chips.isChip(d)) {
+    const color = Chips.types[d.baseId].color;
+    // Connector pins, copper traces, raised ceramic die and grade LEDs.
+    p.add(geo.box(.65,.65,.12,.024),'#143739',{p:[0,.41,0]});
+    p.add(geo.box(.58,.59,.02,0),'#236160',{p:[0,.41,.06]});
+    for (let i=-3;i<=3;i++) {
+      p.add(geo.box(.052,.16,.065,.005),'#ffd468',{p:[i*.082,.085,.03]});
+    }
+    for (const side of [-1,1]) for (const y of [.32,.42,.52]) {
+      p.add(geo.box(.16,.036,.025,0),'#e4ad55',{p:[side*.23,y,.079]});
+    }
+    p.add(geo.box(.4,.4,.09,.014),'#101527',{p:[0,.425,.11]});
+    p.lit(geo.box(.31,.31,.03,.01),color,{p:[0,.425,.158]});
+    p.add(geo.box(.2,.2,.03,.01),'#111529',{p:[0,.425,.18]});
+    p.lit(geo.box(.088,.088,.025,0),color,{p:[0,.425,.2],r:[0,0,Math.PI/4]});
+    for (let i=0;i<d.grade;i++) p.lit(geo.box(.095,.05,.03,0),color,{p:[i*.135-.17,.673,.08]});
+  } else if (d === 'potion' || d === 'vial') {
     const round = d === 'potion';
     p.lit(geo.sphere(round ? 0.27 : 0.2, 20, 14), round ? '#ff3a4c' : '#7a5cff', { p: [0, 0.27, 0], s: [1, round ? 1 : 1.45, 1], shade: 0.55 });
     p.add(geo.torus(round ? 0.27 : 0.2, 0.03), '#d9aa55', { p: [0, 0.27, 0], r: [Math.PI / 2, 0, 0] });
@@ -150,7 +173,7 @@ const iconCache = new Map();
 /** Image URL for an item object or a consumable name. */
 export function itemIcon(desc) {
   if (typeof desc !== 'string' && desc.art) return artUrl(desc.art);
-  const key = typeof desc === 'string' ? desc : [desc.baseId, desc.identified].join('|');
+  const key = typeof desc === 'string' ? desc : [desc.baseId, desc.identified, desc.grade].join('|');
   if (iconCache.has(key)) return iconCache.get(key);
   const holder = new THREE.Group();
   const p = new Parts();
@@ -189,6 +212,14 @@ export function heroFigure(player) {
 
 export function petPortrait(type) {
   const pet = createPet(type);
+  if (type==='hound' && pet.head) {
+    pet.t=.5;
+    pet.update(0,{});
+    pet.root.rotation.y=.32;
+    const url=snapshot(pet.root,new THREE.Vector3(.15,1.01,.45),.54);
+    pet.dispose();
+    return url;
+  }
   pet.update(0.016, {});
   pet.root.rotation.y = 0.75;
   pet.root.updateMatrixWorld(true);
@@ -200,12 +231,12 @@ export function petPortrait(type) {
   return url;
 }
 
-const PREFIX_COLORS = {
-  Cracked: '#a8a29a', Worn: '#bdb6aa', Sharp: '#7fd4ff', Swift: '#7fffc0', Balanced: '#7fd4ff',
-  Heavy: '#ffb070', Precise: '#7fffc0', Overclocked: '#c890ff', Legendary: '#ffc43d',
-};
 export function itemColor(item) {
-  if (!item) return '#f4ead0';
-  if (!item.identified) return '#ff8a7a';
-  return PREFIX_COLORS[item.prefix] || '#f4ead0';
+  return item ? Rarity.colors[Rarity.of(item)] : '#f4ead0';
+}
+
+// The final hex pair gives tiles and loot labels a 50% tint. Rarity stays
+// fully visible on the border and name.
+export function itemBackground(item) {
+  return (itemEffectBand(item)?.color ?? '#37333f') + '80';
 }

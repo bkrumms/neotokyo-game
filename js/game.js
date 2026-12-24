@@ -1,9 +1,10 @@
 // =============================================================================
 // NeoTokyo: Depth Protocol — game flow
-// Title → Angie's Pub (town) ↔ infinite Rift floors. Gear = power / speed /
+// Title → Citadel Edge (town) ↔ infinite Rift floors. Gear = power / speed /
 // accuracy + stat walls.
 // =============================================================================
 import { Controller } from './control.js';
+import { seatVisitors, spawnQuests, questKill, collectQuest, done } from './quests.js';
 import { buildDungeon, buildTown, buildTitle } from './render/world.js';
 
 export const STATE = { TITLE: 'title', CREATE: 'create', TOWN: 'town', RUN: 'run', DEATH: 'death' };
@@ -42,6 +43,18 @@ export class Game {
     return this.state === STATE.RUN && !!this.floor && this.floor.isBossFloor && this.enemies.some((e) => !e.dead && e.isBoss);
   }
 
+  get canRetire() {
+    return this.state === STATE.TOWN && !!Meta.data.campaign.sealed;
+  }
+
+  get freeReturn() {
+    return this.state === STATE.RUN && !!this.floor?.isBreach && Meta.data.campaign.sealed;
+  }
+
+  get sealMessage() {
+    return this.floor?.isBreach ? 'Defeat Commander Voss' : 'Defeat the Gatekeeper';
+  }
+
   freshHero() {
     const p = new Player(0, 0);
     p.newCharacter();
@@ -53,6 +66,10 @@ export class Game {
       this.player = new Player(0, 0);
       if (Meta.hasCharacter()) {
         this.player.loadFromSave(Meta.data.character);
+        const saved = Meta.data.character;
+        const returned = Math.max(0, Proficiency.spent(saved.weaponRanks) - Proficiency.spent(this.player.weaponRanks))
+          + Math.max(0, (saved.passives?.length || 0) - this.player.passives.length);
+        if (returned) this.returnedPoints = returned;
         if (this.player.spilled.length) {
           for (const item of this.player.spilled) {
             item.gx = item.gy = item.page = -1;
@@ -82,6 +99,25 @@ export class Game {
     if (this.state === STATE.TOWN) Meta.saveCharacter(this.player);
   }
 
+  changePassive(id, refund) {
+    if (this.state !== STATE.TOWN && (refund || this.state !== STATE.RUN)) return false;
+    const changed = refund ? this.player.refundPassive(id) : this.player.allocatePassive(id);
+    if (changed) {
+      AudioFX.ui();
+      this.persist();
+    }
+    return changed;
+  }
+
+  changeWeaponSkill(id, refund) {
+    if (this.state !== STATE.TOWN && this.state !== STATE.RUN) return false;
+    if (refund && this.state !== STATE.TOWN) return false;
+    if (!this.player.changeWeaponSkill(id, refund)) return false;
+    AudioFX.ui();
+    this.persist();
+    return true;
+  }
+
   toast(msg) {
     if (this.ui) this.ui.toast(msg);
   }
@@ -89,6 +125,7 @@ export class Game {
   // ── Screens ───────────────────────────────────────────────────────────────
 
   toTitle() {
+    this.retiring = false;
     // reload the last town save, dropping anything unsaved from an unfinished dive
     this.player = null;
     this.pet = null;
@@ -101,7 +138,15 @@ export class Game {
     if (this.ui) this.ui.onState();
   }
 
-  openCreate() {
+  beginRetirement() {
+    if (!this.canRetire) return;
+    this.persist();
+    this.toTitle();
+    this.openCreate(true);
+  }
+
+  openCreate(retiring = false) {
+    this.retiring = retiring && Meta.data.campaign.sealed;
     this.preview = this.freshHero();
     this.turntable = 0;
     this.state = STATE.CREATE;
@@ -111,22 +156,33 @@ export class Game {
 
   cancelCreate() {
     this.preview = null;
+    if (this.retiring) {
+      this.retiring = false;
+      return this.goTown(false);
+    }
     this.state = STATE.TITLE;
     if (this.ui) this.ui.onState();
   }
 
   finishCreate(name, petName) {
     const appearance = Object.assign({}, this.preview.appearance);
-    Meta.reset();
-    this.player = this.freshHero();
-    this.player.name = name || 'Citizen';
-    this.player.appearance = appearance;
-    this.player.petName = petName || PET_TYPES[appearance.pet].defaultName;
+    const retiring = this.retiring;
+    const previous = Meta.data;
+    if (!Meta.reset(retiring)) return this.ui?.open('savefailed');
+    const next = this.freshHero();
+    next.name = name || 'Citizen';
+    next.appearance = appearance;
+    next.petName = petName || PET_TYPES[appearance.pet].defaultName;
+    if (!Meta.saveCharacter(next)) {
+      Meta.data = previous;
+      return this.ui?.open('savefailed');
+    }
+    this.retiring = false;
+    this.player = next;
     this.pet = null;
     this.preview = null;
-    Meta.saveCharacter(this.player);
     this.goTown(false);
-    this.toast('Welcome to the Citadel edge, ' + this.player.name);
+    this.toast('The Whisperer left a message in your Journal (J).');
   }
 
   continueGame() {
@@ -145,7 +201,12 @@ export class Game {
 
   goTown(depositBytes) {
     this.ensurePlayer();
+    if (this.state === STATE.RUN) {
+      Meta.data.kills += this.run.kills;
+      Meta.data.bosses += this.run.bossKills;
+    }
     const returning = this.state === STATE.RUN || this.state === STATE.DEATH;
+    seatVisitors(returning);
     const deposit = depositBytes && this.run.bytes > 0 ? this.run.bytes : 0;
     if (deposit) {
       Meta.addGold(deposit);
@@ -166,7 +227,7 @@ export class Game {
     p.x = spot.x;
     p.y = spot.y;
     p.facingAngle = returning ? Math.PI * 0.9 : Math.PI * 0.25;
-    p.moving = false;
+    p.sprinting = p.moving = false;
     p.resetAttack();
     p.castT = 99;
     this.pet.restore();
@@ -176,6 +237,12 @@ export class Game {
     if (this.ui) {
       this.ui.onState();
       if (deposit) this.toast('Deposited ' + deposit + ' Bytes');
+      if (returning) this.toast(Meta.data.quests.active.some(done)
+        ? 'Quest rewards ready · Open the Journal (J)' : 'New Citizens at Angie’s · Quests available');
+      if (this.returnedPoints) {
+        this.toast('Level requirements changed. Returned ' + this.returnedPoints + ' point(s) to your skill trees.');
+        this.returnedPoints = 0;
+      }
       if (this.spillNotice) {
         this.toast(this.spillNotice + ' item(s) did not fit your new pack: see the stash');
         this.spillNotice = 0;
@@ -192,6 +259,7 @@ export class Game {
     p.recompute();
     p.mana = p.maxMana;
     Meta.data.dives = (Meta.data.dives || 0) + 1;
+    Meta.data.soldStock = [];
     Meta.save();
     Object.assign(this.run, { depth: 1, bytes: 0, kills: 0, bossKills: 0, active: true });
     if (!p.recallScrolls) p.recallScrolls = 1; // one free scroll
@@ -203,14 +271,17 @@ export class Game {
   }
 
   loadFloor(depth) {
-    const floor = generateFloor(depth);
+    const floor = generateFloor(depth, undefined, Meta.data.campaign);
     const p = this.player;
     this.clearEntities();
     this.floor = floor;
+    this.sealWarned = false;
+    this.waitForStairExit = false;
     this.run.depth = depth;
     this.run.seed = floor.seed;
-    if (depth > Meta.data.deepest) {
-      Meta.data.deepest = depth;
+    if (depth > Meta.data.deepest || floor.isBreach && !Meta.data.campaign.found) {
+      Meta.data.deepest = Math.max(depth, Meta.data.deepest);
+      if (floor.isBreach) Meta.data.campaign.found = true;
       Meta.save();
     }
     p.x = floor.spawn.x;
@@ -226,8 +297,12 @@ export class Game {
       e.level = depth;
       return e;
     });
+    // Use a separate stream so Luck cannot change the layout or enemy spawns.
+    const rng = mulberry32(floor.seed ^ 0x7359fa21);
+    const marked = floor.isBossFloor ? null : Circuit.mark(this.enemies, p, rng);
+    spawnQuests(this);
     for (const g of floor.groundLoot || []) {
-      if (g.item) this.pickups.push(new Pickup(g.x, g.y, { kind: 'item', item: g.item }));
+      if (g.item) this.pickups.push(new Pickup(g.x, g.y, { kind: 'item', item: Circuit.rollMods(g.item, p, depth, rng) }));
       else this.pickups.push(new Pickup(g.x, g.y, { kind: g.kind }));
     }
     if (Math.random() < 0.2) {
@@ -244,10 +319,17 @@ export class Game {
     this.reveal();
     this.view.setLevel(buildDungeon(floor));
     if (this.ui) this.ui.onState();
-    if (floor.isBossFloor) {
+    if (floor.isBreach) {
       AudioFX.boss();
-      if (this.ui) this.ui.announce('Level ' + depth, 'A Gatekeeper guards the way down');
-    } else if (this.ui) this.ui.announce('Level ' + depth, floor.biome.name);
+      this.ui?.announce('UAEC Infiltration Point', 'Break through the garrison and kill Commander Voss');
+    } else if (floor.isBossFloor) {
+      AudioFX.boss();
+      const traced = depth === CONFIG.TRACE_DEPTH && !Meta.data.campaign.sealed;
+      this.ui?.announce('Level ' + depth, traced ? 'Signal traced · UAEC breach on floor ' + Meta.data.campaign.depth : 'A Gatekeeper guards the way down');
+    } else if (this.ui) {
+      this.ui.announce('Level ' + depth, floor.biome.name);
+      if (marked) this.toast(marked.mark.name + ' spotted · ' + marked.mark.reward);
+    }
   }
 
   reveal() {
@@ -265,7 +347,7 @@ export class Game {
   interact(target) {
     if (this.state === STATE.TOWN) {
       if (target.type === 'npc') this.ui.openDialog(target.ref);
-      else if (target.type === 'chest') this.ui.open('stash');
+      else if (target.type === 'chest') this.ui.open('terminal', 'menu');
       else if (target.type === 'portal') this.startDive();
     } else if (this.state === STATE.RUN && target.type === 'shrine') this.shrineRecall();
   }
@@ -274,7 +356,12 @@ export class Game {
     const p = this.player;
     const near = (o, r) => Math.hypot(o.x - p.x, o.y - p.y) <= r;
     if (this.state === STATE.TOWN) {
-      const npc = Town.npcs.filter((n) => near(n, 78)).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+      const distance = n => {
+        const station = n.counter || n.terminal;
+        return Math.min(Math.hypot(n.x-p.x,n.y-p.y),
+          station ? Math.hypot(station.x-p.x,station.y-p.y) : Infinity);
+      };
+      const npc = Town.npcs.filter(n => distance(n) <= 78).sort((a,b) => distance(a)-distance(b))[0];
       if (npc) this.interact({ type: 'npc', ref: npc });
       else if (near(Town.chest, 74)) this.interact({ type: 'chest' });
       else if (near(Town.portal, 70)) this.interact({ type: 'portal' });
@@ -285,9 +372,9 @@ export class Game {
     const p = this.player;
     if (this.state !== STATE.RUN && this.state !== STATE.TOWN) return;
     if (n === 1) {
-      if (!p.usePotion()) this.toast(p.potions <= 0 ? 'No potions. Angie sells them.' : 'Your Integrity is already full');
+      if (!p.usePotion()) this.toast(p.potions <= 0 ? 'No potions. See The Whisperer at the bar.' : 'Your Integrity is already full');
     } else if (n === 2) {
-      if (!p.useVial()) this.toast(p.pranaVials <= 0 ? 'No Prana vials. Angie sells them.' : 'Your Prana is already full');
+      if (!p.useVial()) this.toast(p.pranaVials <= 0 ? 'No Prana vials. See The Whisperer at the bar.' : 'Your Prana is already full');
     } else if (n === 3) {
       if (this.state === STATE.RUN) this.tryRecall();
       else this.toast('You are already in town');
@@ -297,6 +384,10 @@ export class Game {
 
   tryRecall() {
     if (this.state !== STATE.RUN) return false;
+    if (this.freeReturn) {
+      this.goTown(true);
+      return true;
+    }
     const p = this.player;
     if (p.recallScrolls > 0) {
       p.recallScrolls -= 1;
@@ -322,7 +413,7 @@ export class Game {
   }
 
   equip(item) {
-    if (!item.identified) return this.toast('Identify it first (see Nyx)');
+    if (!item.identified) return this.toast('Identify it first (see Seize)');
     const res = this.player.equip(item);
     if (!res.ok) return this.toast(res.reason);
     AudioFX.pickup();
@@ -415,6 +506,7 @@ export class Game {
   }
 
   sell(item) {
+    if (item?.chips?.length) return this.toast('Eject the chips in Sockets before selling');
     if (this.state !== STATE.TOWN || !this.detach(item)) return;
     const value = Town.sellValue(item);
     Meta.addGold(value);
@@ -424,13 +516,57 @@ export class Game {
     return true;
   }
 
+  installChip(item, chip) {
+    if (!item || !chip || !this.whereIs(item) || !this.whereIs(chip)) return false;
+    if (this.state !== STATE.TOWN && (this.state !== STATE.RUN ||
+        this.whereIs(item) === 'stash' || this.whereIs(chip) === 'stash')) return false;
+    const reason = Chips.blocker(item, chip);
+    if (reason) { this.toast(reason); return false; }
+    this.detach(chip);
+    Bag.forget(chip);
+    (item.chips ??= []).push(chip);
+    this.player.recompute();
+    this.persist();
+    AudioFX.ui();
+    this.toast(chip.name + ' installed in ' + item.name);
+    return true;
+  }
+
+  ejectChip(item, index) {
+    if (!item || !this.whereIs(item) || !Number.isInteger(index) ||
+        (this.state !== STATE.TOWN && (this.state !== STATE.RUN || this.whereIs(item) === 'stash'))) return false;
+    const chip = item.chips?.[index];
+    if (!Chips.isChip(chip)) return false;
+    if (!this.player.addToInventory(chip)) { this.toast('Free one square in your pack first'); return false; }
+    item.chips.splice(index,1);
+    this.player.recompute();
+    this.persist();
+    AudioFX.ui();
+    this.toast(chip.name + ' returned to pack');
+    return true;
+  }
+
+  enchant(item) {
+    if (this.state !== STATE.TOWN || !item) return;
+    const where = this.whereIs(item);
+    if (!where || where === 'stash') return;
+    const result = Enchant.attempt(item, this.player.level, Meta.data.gold);
+    if (!result) return;
+    Meta.data.gold -= result.fee;
+    this.player.recompute();
+    this.persist();
+    AudioFX.pickup();
+    return result;
+  }
+
   identify(item) {
-    if (item.identified) return;
-    if (!Meta.spendGold(CONFIG.IDENTIFY_COST)) return this.toast('Need ' + CONFIG.IDENTIFY_COST + ' Bytes');
+    if (this.state !== STATE.TOWN || !item || item.identified || this.whereIs(item) !== 'bag') return;
+    const cost = Town.identificationCost(item);
+    if (!Meta.spendGold(cost)) return this.toast('Identification costs ' + cost + ' Bytes. You have ' + Meta.data.gold + '.');
     identifyItem(item);
     AudioFX.pickup();
-    this.toast('It is a ' + item.name + '!');
     this.persist();
+    this.toast(item.name + ' · Identified for ' + cost + ' Bytes');
     return true;
   }
 
@@ -456,9 +592,11 @@ export class Game {
   }
 
   buy(entry) {
+    if (this.state !== STATE.TOWN) return;
     const res = Town.buy(entry, this.player);
     this.toast(res.msg);
     if (res.ok) AudioFX.pickup();
+    return res;
   }
 
   spendStat(stat) {
@@ -471,24 +609,32 @@ export class Game {
 
   handleEnemyDeath(e) {
     const run = this.run;
-    run.bytes += e.bytes;
+    questKill(this,e);
+    const reward = Circuit.rewards(e, this.player, run.depth, Math.random);
+    run.bytes += reward.bytes;
     run.kills += 1;
     const level = this.player.level;
-    this.player.addXp(e.xp);
+    this.player.addXp(reward.xp);
     if (this.player.level > level) this.pet.sync(this.player.level);
     const drop = (x, opts) => this.pickups.push(new Pickup(x, e.y, opts));
     if (e.isBoss) {
       run.bossKills += 1;
-      if (run.depth >= CONFIG.QUEST_BOSS_DEPTH) {
-        Meta.data.questBossSlain = true;
+      if (e.typeId === 'uaec_commander' && e.dead && this.floor?.isBreach &&
+          run.depth === Meta.data.campaign.depth && !Meta.data.campaign.sealed) {
+        Meta.data.campaign.sealed = true;
         Meta.save();
-        if (this.ui) this.ui.announce('Quest Complete', 'Gatekeeper Null has fallen');
+        run.victory = true;
       }
-      drop(e.x, { kind: 'item', item: rollLoot(run.depth + 2, Math.random) });
-      drop(e.x + 20, { kind: 'item', item: rollLoot(run.depth + 1, Math.random) });
-    } else if (Math.random() < 0.22 + Math.min(0.2, run.depth * 0.01)) {
-      drop(e.x, { kind: 'item', item: rollLoot(run.depth, Math.random) });
-    } else if (Math.random() < 0.15) drop(e.x, { kind: 'heal' });
+    }
+    reward.items.forEach((item, i) => drop(e.x + [0, 20, -20][i], { kind: 'item', item }));
+    const chip = Chips.drop(e, run.depth);
+    if (chip) drop(e.x, { kind: 'item', item: chip });
+    if (reward.heal) drop(e.x, { kind: 'heal' });
+    if (e.mark || reward.jackpot) {
+      const label = (reward.jackpot ? 'Jackpot · ' : '') + '+' + reward.bytes + ' Bytes · +' + reward.xp + ' XP';
+      FX.floatText(e.x, e.y - 22, label, e.mark?.color || '#ffd066');
+    }
+    if (reward.extra) FX.floatText(e.x, e.y - 22, 'Extra item', '#6ce6ac');
   }
 
   checkStairs() {
@@ -496,10 +642,12 @@ export class Game {
     const d = Math.hypot(p.x - f.stairs.x, p.y - f.stairs.y);
     if (d >= 32) {
       this.sealWarned = false;
+      this.waitForStairExit = false;
       return;
     }
+    if (this.waitForStairExit) return;
     if (this.bossAlive()) {
-      if (!this.sealWarned) this.toast('Defeat the Gatekeeper first');
+      if (!this.sealWarned) this.toast(this.sealMessage + ' first');
       this.sealWarned = true;
       return;
     }
@@ -513,15 +661,7 @@ export class Game {
     const intent = this.control.update(dt, this, grid);
     if (this.state !== STATE.TOWN) return; // an interaction changed the scene
     p.tick(dt);
-    p.moving = intent.mx !== 0 || intent.my !== 0;
-    if (p.moving) {
-      const len = Math.hypot(intent.mx, intent.my);
-      const step = Math.min(p.speed * dt, intent.maxStep != null ? intent.maxStep : 1e9);
-      const next = Town.move(p.x, p.y, (intent.mx / len) * step, (intent.my / len) * step, p.radius);
-      p.x = next.x;
-      p.y = next.y;
-      p.facingAngle = Math.atan2(intent.my, intent.mx);
-    }
+    p.move(dt, intent);
     this.pet.update(dt, grid, p, []);
   }
 
@@ -535,7 +675,7 @@ export class Game {
     p.update(dt, intent, floor, this.spawnProjectile, this.enemies);
     this.pet.update(dt, grid, p, this.enemies);
     for (const e of this.enemies) e.update(dt, floor, p, this.spawnProjectile);
-    for (const u of this.pickups) u.update(dt, p, (item) => p.addToInventory(item));
+    for (const u of this.pickups) u.update(dt, p, (item) => p.addToInventory(item), pickup => collectQuest(this,pickup));
 
     resolveMelee(p, this.enemies, grid);
     updateProjectiles(this.projectiles, dt, floor, this.enemies, p);
@@ -550,14 +690,29 @@ export class Game {
     }
     this.pickups = this.pickups.filter((u) => !u.dead);
 
+    if (this.run.victory) {
+      this.run.victory = false;
+      // The remaining units retreat. Do not pay out kills or drops for them.
+      this.enemies = [];
+      this.projectiles = [];
+      this.control.reset();
+      this.hover = null;
+      this.waitForStairExit = true;
+      this.reveal();
+      if (!p.dead) {
+        this.ui?.open('victory');
+        return;
+      }
+    }
     if (p.dead) {
       p.inventory = []; // the dive bag is lost
       Meta.addGold(this.run.bytes);
       this.run.bytes = 0;
       Meta.saveCharacter(p);
       Meta.data.kills += this.run.kills;
+      Meta.data.bosses += this.run.bossKills;
       Meta.save();
-      p.moving = false;
+      p.sprinting = p.moving = false;
       this.state = STATE.DEATH;
       this.control.reset();
       this.hover = null;
@@ -592,7 +747,7 @@ export class Game {
       // paused behind a window, or on a menu screen
       this.hover = null;
       if (this.player) {
-        this.player.moving = false;
+        this.player.sprinting = this.player.moving = false;
         this.player.attackHeld = false;
       }
       if (this.pet) this.pet.moving = false;

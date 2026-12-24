@@ -53,6 +53,9 @@ var ACC_BASES = [
   { id: 'idol', name: 'Luck Idol', slot: 'accessory', lck: 8, value: 90, minD: 11 },
 ];
 
+const EQUIPMENT_BASES = new Map([...WEAPON_BASES, ...ARMOR_BASES, ...PANTS_BASES, ...HELM_BASES, ...ACC_BASES]
+  .map(base => [base.id,base]));
+
 var PREFIXES = [
   { name: 'Cracked', mult: { power: 0.85, armor: 0.85 }, value: 0.6, w: 8 },
   { name: 'Worn', mult: { power: 0.92, armor: 0.92 }, value: 0.75, w: 10 },
@@ -63,8 +66,98 @@ var PREFIXES = [
   { name: 'Heavy', mult: { power: 1.2, speed: 0.85 }, value: 1.3, w: 6 },
   { name: 'Precise', mult: { accuracy: 1.18 }, value: 1.4, w: 5 },
   { name: 'Overclocked', mult: { power: 1.15, speed: 1.1 }, value: 1.6, w: 3 },
-  { name: 'Legendary', mult: { power: 1.35, speed: 1.1, accuracy: 1.1, armor: 1.3 }, value: 2.4, w: 1 },
 ];
+
+// Prefixes are already baked into the item's numbers. Older saves can still
+// have a Legendary prefix, which is independent of the current rarity tier.
+function prefixEffects(item) {
+  const mult = item.prefix === 'Legendary'
+    ? { power: 1.35, speed: 1.1, accuracy: 1.1, armor: 1.3 }
+    : PREFIXES.find(prefix => prefix.name === item.prefix)?.mult;
+  return Object.entries(mult || {}).filter(([key]) => item[key])
+    .map(([key, factor]) => ({ key, value: Math.round((factor - 1) * 100) }));
+}
+
+function validItemMod(mod) {
+  return mod && Object.hasOwn(Circuit.stats, mod.key) && Number.isFinite(mod.value) && mod.value !== 0;
+}
+
+// Chips are ordinary 1-cell items until installed. The chip travels with its
+// host through the stash and save file. Its active effect depends on the host.
+var Chips = (function () {
+  const types = {
+    mirror:    { name:'Mirror',    color:'#70e6ff', weapon:['critPower',8,12,18], gear:['reflect',10,15,22] },
+    firewall:  { name:'Firewall',  color:'#ff9d52', weapon:['accuracy',3,5,8],   gear:['guard',3,5,7] },
+    overclock: { name:'Overclock', color:'#ee68f7', weapon:['attack',5,8,12],    gear:['movement',3,5,7] },
+    siphon:    { name:'Siphon',    color:'#ff4d68', weapon:['drainLife',2,3,5],  gear:['drainMana',3,5,7] },
+    cache:     { name:'Cache',     color:'#ffdc61', weapon:['bytes',10,16,24],   gear:['find',3,5,8] },
+    ghost:     { name:'Ghost',     color:'#8f97ff', weapon:['critical',2,3,5],   gear:['evade',2,3,4] },
+    pulse:     { name:'Pulse',     color:'#5cf99f', weapon:['spell',8,14,20],    gear:['recovery',5,8,12] },
+    uplink:    { name:'Uplink',    color:'#f6f8ff', weapon:['reach',5,8,12],     gear:['luck',2,4,6] },
+  };
+  const ids = Object.keys(types);
+  const prices = [35, 150, 480];
+  const isChip = item => item?.slot === 'chip' && Object.hasOwn(types,item.baseId)
+    && Number.isInteger(item.grade) && item.grade >= 1 && item.grade <= 3;
+  function make(id, grade=1) {
+    const name = types[id].name + ' Chip ' + ['I','II','III'][grade-1];
+    return { uid:_uid(), slot:'chip', baseId:id, grade, name, trueName:name, identified:true,
+      value:Math.floor(prices[grade-1]/3), rarity:Rarity.tiers[grade-1] };
+  }
+  function capacity(item) {
+    if (!item?.identified || !['weapon','armor','pants','helm','accessory'].includes(item.slot)) return 0;
+    const native = {Common:1, Rare:1, Epic:2, Legendary:3}[Rarity.of(item)];
+    return Math.min(4, native + (item.extraSockets || 0));
+  }
+  function effect(chip, slot) {
+    const spec = types[chip.baseId][slot==='weapon'?'weapon':'gear'];
+    return {key:spec[0], value:spec[chip.grade], chip:types[chip.baseId].name};
+  }
+  function effects(item) {
+    if (!Array.isArray(item?.chips)) return [];
+    return item.chips.slice(0,capacity(item)).filter(isChip).map(chip=>effect(chip,item.slot));
+  }
+  function blocker(item, chip) {
+    if (!isChip(chip)) return 'Select a chip';
+    if (!item?.identified) return 'Identify the gear first';
+    if (!capacity(item)) return 'Select equipment';
+    if (item.chips?.some(c=>c.baseId===chip.baseId)) return 'That chip type is already installed';
+    if (item.chips?.length >= capacity(item)) return 'All sockets full';
+    return '';
+  }
+  // A chip is a bonus drop, never a replacement for a gear roll.
+  function drop(enemy, depth, rng=Math.random) {
+    if (!enemy.isBoss && rng() >= (enemy.mark ? .12 : .03)) return null;
+    const roll = enemy.isBoss ? 0 : rng();
+    const grade = depth >= 15 && roll < .25 ? 3 : depth >= 6 && roll < .65 ? 2 : 1;
+    return make(ids[Math.floor(rng()*ids.length)],grade);
+  }
+  return {types,ids,prices,isChip,make,capacity,effect,effects,blocker,drop};
+})();
+
+// One entry per visible buff or penalty, including the prefix adjustments
+// already reflected in the base stats. Equipment requirements never count.
+function itemEffects(item) {
+  if (!item?.identified) return [];
+  const lines = [];
+  for (const key of ['armor', 'hp', 'str', 'dex', 'vit', 'mag', 'lck']) {
+    const value = item[key];
+    if (Number.isFinite(value) && value) lines.push({ key, value, flat: true });
+  }
+  if (Array.isArray(item.mods)) for (const mod of item.mods) {
+    if (validItemMod(mod)) {
+      lines.push({ key: mod.key, value: mod.value });
+    }
+  }
+  for (const effect of prefixEffects(item)) lines.push({ ...effect, prefix: true });
+  lines.push(...Chips.effects(item));
+  return lines;
+}
+
+function itemEffectBand(item) {
+  const count = itemEffects(item).length;
+  return CONFIG.EFFECT_BANDS.findLast(band => count >= band.min);
+}
 
 // Unique across page loads: saved items must never share an id with new ones.
 function _uid() {
@@ -83,18 +176,14 @@ function ensureUniqueUids(items) {
 
 /** A plain, identified item of a known base (vendor stock). */
 function makeItem(baseId, lookIndex) {
-  var all = WEAPON_BASES.concat(ARMOR_BASES, PANTS_BASES, HELM_BASES, ACC_BASES);
-  for (var i = 0; i < all.length; i++) {
-    if (all[i].id === baseId) {
-      var item = _applyPrefix(all[i], PREFIXES[2], 1, function () { return 0.5; });
-      var looks = lookList(baseId);
-      if (looks) applyLook(item, looks[(lookIndex || 0) % looks.length]);
-      item.identified = true;
-      item.name = item.trueName;
-      return item;
-    }
-  }
-  return null;
+  const base = EQUIPMENT_BASES.get(baseId);
+  if (!base) return null;
+  const item = _applyPrefix(base, PREFIXES[2], 1, () => 0.5);
+  const looks = lookList(baseId);
+  if (looks) applyLook(item, looks[(lookIndex || 0) % looks.length]);
+  item.identified = true;
+  item.name = item.trueName;
+  return item;
 }
 
 function _pickWeighted(list, rng) {
@@ -108,24 +197,7 @@ function _pickWeighted(list, rng) {
   return list[list.length - 1];
 }
 
-function _pickBase(bases, depth, rng) {
-  var eligible = bases.filter(function (b) { return (b.minD || 1) <= depth; });
-  if (!eligible.length) eligible = bases.slice(0, 1);
-  // Prefer higher minD slightly as depth grows
-  var weights = eligible.map(function (b) {
-    return { b: b, w: 1 + Math.max(0, depth - (b.minD || 1)) };
-  });
-  var total = 0;
-  for (var i = 0; i < weights.length; i++) total += weights[i].w;
-  var roll = rng() * total;
-  for (var j = 0; j < weights.length; j++) {
-    roll -= weights[j].w;
-    if (roll <= 0) return weights[j].b;
-  }
-  return eligible[eligible.length - 1];
-}
-
-function _applyPrefix(base, prefix, depth, rng) {
+function _applyPrefix(base, prefix, depth, rng, selectedLook) {
   var item = {
     uid: _uid(),
     baseId: base.id,
@@ -173,6 +245,12 @@ function _applyPrefix(base, prefix, depth, rng) {
   if (item.hp) item.hp = Math.round(item.hp * depthBonus);
 
   var m = prefix.mult || {};
+  // Record the unmodified roll before rounding or capping a prefix. Thrasher
+  // can then strip the prefix without changing the original depth roll.
+  if (prefix.name) {
+    item.beforePrefix = {};
+    for (const key of Object.keys(m)) if (item[key]) item.beforePrefix[key] = item[key];
+  }
   if (m.power && item.power) item.power = Math.round(item.power * m.power);
   if (m.speed && item.speed) item.speed = Math.round(item.speed * m.speed * 100) / 100;
   if (m.accuracy && item.accuracy) item.accuracy = Math.min(99, Math.round(item.accuracy * m.accuracy));
@@ -186,12 +264,14 @@ function _applyPrefix(base, prefix, depth, rng) {
     item.req.dex = Math.round(item.req.dex * (0.9 + depth * 0.02));
   }
 
-  item.value = Math.max(1, Math.round((base.value || 10) * (prefix.value || 1) * depthBonus * (0.8 + rng() * 0.5)));
+  var marketBonus = 1 + (depth - 1) * 0.08;
+  item.value = Math.max(1, Math.round((base.value || 10) * (prefix.value || 1) * marketBonus * (0.8 + rng() * 0.5)));
 
   item.trueName = (prefix.name ? prefix.name + ' ' : '') + base.name;
   item.name = item.identified ? item.trueName : unknownName(item);
   var looks = lookList(item.baseId);
-  if (looks) applyLook(item, looks[Math.floor(rng() * looks.length) % looks.length]);
+  if (looks) applyLook(item, selectedLook || looks[Math.floor(rng() * looks.length) % looks.length]);
+  else item.rarity = Rarity.of(item);
 
   return item;
 }
@@ -207,8 +287,16 @@ function lookList(baseId) {
 /** Give an item its NeoTokyo art and matching name. */
 function applyLook(item, look) {
   item.art = look.art;
+  item.rarity = Rarity.of(item);
   item.trueName = (item.prefix ? item.prefix + ' ' : '') + look.name;
   if (item.identified) item.name = item.trueName;
+}
+
+function itemSeed(item) {
+  let hash = 0;
+  const id = String(item.uid);
+  for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+  return hash;
 }
 
 /** Items from older saves get a look picked from their id, so it stays put. */
@@ -219,39 +307,75 @@ function ensureLook(item) {
     return item;
   }
   var looks = lookList(item.baseId);
-  if (!looks) return item;
+  if (!looks) {
+    item.rarity = Rarity.of(item);
+    return item;
+  }
   var current = looks.find(function (l) { return l.art === item.art; });
   if (current) {
     // Refresh the display name on existing gear without rerolling it or identifying it.
     applyLook(item, current);
     return item;
   }
-  var hash = 0;
-  var id = String(item.uid);
-  for (var i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
-  applyLook(item, looks[hash % looks.length]);
+  applyLook(item, looks[itemSeed(item) % looks.length]);
   return item;
 }
 
-/** Roll a random item appropriate for dungeon depth. */
-function rollLoot(depth, rng) {
-  rng = rng || Math.random;
-  if (typeof rng !== 'function') rng = Math.random;
-  var roll = rng();
-  var bases;
-  if (roll < 0.42) bases = WEAPON_BASES;
-  else if (roll < 0.60) bases = ARMOR_BASES;
-  else if (roll < 0.72) bases = PANTS_BASES;
-  else if (roll < 0.9) bases = HELM_BASES;
-  else bases = ACC_BASES;
-
-  var base = _pickBase(bases, depth, rng);
-  var prefix = _pickWeighted(PREFIXES, rng);
-  // Legendary only deeper
-  if (prefix.name === 'Legendary' && depth < 8) {
-    prefix = PREFIXES[2];
+// A base can have both common and legendary looks. Partition first by tier,
+// then by slot so adding more cosmetic variants never dilutes the weapon pool.
+var _lootPools;
+function _buildLootPools() {
+  const slots = [[WEAPON_BASES, 42], [ARMOR_BASES, 18], [PANTS_BASES, 12], [HELM_BASES, 18], [ACC_BASES, 10]];
+  const pools = {};
+  for (const tier of Rarity.tiers) {
+    pools[tier] = slots.map(([bases, w]) => {
+      const choices = [];
+      for (const base of bases) {
+        const looks = (lookList(base.id) || [null]).filter(look =>
+          Rarity.of({ baseId: base.id, art: look?.art }) === tier);
+        // Prefer the higher-level bases as they unlock. Weight the base once,
+        // regardless of the number of matching appearances.
+        if (looks.length) choices.push({ base, looks, w: 1 + base.minD / 4 });
+      }
+      return { w, choices };
+    });
   }
-  return _applyPrefix(base, prefix, depth, rng);
+  return pools;
+}
+
+// Only new dungeon rolls receive these multipliers. Restoring an old save,
+// identifying a drop or refreshing a renamed look never scales the item again.
+var _dropBonus = {
+  Common: { stats: 1, value: 1 },
+  Rare: { stats: 1.07, value: 1.25 },
+  Epic: { stats: 1.15, value: 1.6 },
+  Legendary: { stats: 1.25, value: 2.2 },
+};
+
+/** Boss bonuses can raise stat rolls without unlocking future floor tables. */
+function rollLoot(depth, rng, floorDepth = depth, allowBase) {
+  if (typeof rng !== 'function') rng = Math.random;
+  depth = Math.max(1, Math.floor(depth || 1));
+  floorDepth = Math.max(1, Math.floor(floorDepth || 1));
+  if (!_lootPools) _lootPools = _buildLootPools();
+  const odds = Rarity.odds(floorDepth);
+  const tier = _pickWeighted(Rarity.tiers.filter(name => odds[name] > 0)
+    .map(name => ({ name, w: odds[name] })), rng).name;
+  const eligible = entry => entry.base.minD <= floorDepth && (!allowBase || allowBase(entry.base, tier));
+  const slots = _lootPools[tier].filter(s => s.choices.some(eligible));
+  // A tooling build without the art catalog may have no entries for a tier.
+  const slot = _pickWeighted(slots.length ? slots : _lootPools.Common.filter(s => s.choices.some(eligible)), rng);
+  const { base, looks } = _pickWeighted(slot.choices.filter(eligible), rng);
+  const look = looks[Math.floor(rng() * looks.length)];
+  const prefix = _pickWeighted(tier === 'Common' ? PREFIXES : PREFIXES.slice(2), rng);
+  const item = _applyPrefix(base, prefix, depth, rng, look);
+  const bonus = _dropBonus[item.rarity];
+  for (const key of ['power', 'armor', 'hp', 'str', 'dex', 'vit', 'mag', 'lck']) {
+    if (item[key]) item[key] = Math.round(item[key] * bonus.stats);
+    if (item.beforePrefix?.[key]) item.beforePrefix[key] = Math.round(item.beforePrefix[key] * bonus.stats);
+  }
+  item.value = Math.round(item.value * bonus.value);
+  return item;
 }
 
 // The speed stat is attacks per second. Use the same interval for play and tooltips.
@@ -301,6 +425,14 @@ function itemMeetsReqs(item, stats) {
 
 function identifyItem(item) {
   if (!item || item.identified) return item;
+  // Some older saves predate modifier rolls. Use the item's stable ID for
+  // both quote and reveal. Copy back only missing modifiers, never flat stats.
+  if (!Array.isArray(item.mods) || !item.mods.some(validItemMod)) {
+    const copy = { ...item, mods: undefined, starter: false, kind: item.kind || 'melee' };
+    const neutral = { totalLck: 0, mods: { quality: 0 } };
+    Circuit.rollMods(copy, neutral, item.depth || 1, mulberry32(itemSeed(item)));
+    item.mods = copy.mods || [{ key: 'xp', value: 3 }];
+  }
   item.identified = true;
   item.name = item.trueName;
   return item;
@@ -309,16 +441,17 @@ function identifyItem(item) {
 function itemSummary(item) {
   if (!item) return '—';
   if (!item.identified) return item.name + '  [??]';
+  const signed = n => (n < 0 ? '−' : '+') + Math.abs(n);
   if (item.slot === 'weapon') {
     return item.name + '  PWR ' + item.power + '  SPD ' + item.speed.toFixed(2) + '  ACC ' + item.accuracy +
       (item.req && (item.req.str || item.req.dex) ? '  Req S' + (item.req.str || 0) + '/D' + (item.req.dex || 0) : '');
   }
   if (item.slot === 'armor' || item.slot === 'pants' || item.slot === 'helm') {
-    return item.name + '  ARM ' + item.armor + (item.hp ? '  HP+' + item.hp : '') +
+    return item.name + '  ARM ' + item.armor + (item.hp ? '  HP' + signed(item.hp) : '') +
       (item.req && (item.req.str || item.req.vit) ? '  Req S' + (item.req.str || 0) + '/V' + (item.req.vit || 0) : '');
   }
-  return item.name + (item.str ? ' STR+' + item.str : '') + (item.dex ? ' DEX+' + item.dex : '') +
-    (item.mag ? ' MAG+' + item.mag : '') + (item.lck ? ' LCK+' + item.lck : '');
+  return item.name + (item.str ? ' STR' + signed(item.str) : '') + (item.dex ? ' DEX' + signed(item.dex) : '') +
+    (item.mag ? ' MAG' + signed(item.mag) : '') + (item.lck ? ' LCK' + signed(item.lck) : '');
 }
 
 function serializeItem(item) {

@@ -1,25 +1,10 @@
 // Builds the three kinds of level: Rift floors, Angie's Pub, and the title scene.
 import * as THREE from 'three';
-import { Parts, geo, glowSprite, disposeTree } from './kit.js';
-import { surface, swirlTexture, textPlane } from './textures.js';
-import * as prop from './props.js';
+import { geo, glowSprite, disposeTree } from './kit.js';
+import { swirlTexture } from './textures.js';
 import { furnishPub } from './pub.js';
-
 import { furnishRift } from './rift.js';
-
-const cache = new Map();
-function surfaceMaterial(key, spec) {
-  if (!cache.has(key)) {
-    const tex = surface(spec[0], spec[1]);
-    const m = new THREE.MeshStandardMaterial({
-      map: tex.map, emissiveMap: tex.emissiveMap, emissive: '#ffffff', emissiveIntensity: 0.85,
-      vertexColors: true, roughness: 0.82, metalness: 0.08,
-    });
-    m.userData.shared = true;
-    cache.set(key, m);
-  }
-  return cache.get(key);
-}
+import { buildCity } from './titleCity.js';
 
 /** Accumulates quads with world-space UVs so textures run continuously across tiles. */
 class Quads {
@@ -89,6 +74,7 @@ class Level {
     this.theme = theme;
     this.lights = []; // candidate positions for the point-light pool
     this.animators = [];
+    this.actors = [];
     this.t = 0;
   }
 
@@ -136,7 +122,8 @@ class Level {
       const k = 1 + Math.sin(t * 2.4) * 0.025;
       disc.scale.set(k, k, 1);
     });
-    this.glow(x, y, z, inner, radius * 3.6, 0.35, 0.04);
+    const glow = this.glow(x, y, z, inner, radius * 3.6, 0.35, 0.04);
+    return { disc, glow };
   }
 
   update(dt) {
@@ -145,6 +132,11 @@ class Level {
   }
 
   dispose() {
+    this.disposed = true;
+    for (const actor of this.actors) {
+      this.group.remove(actor.root);
+      actor.dispose();
+    }
     disposeTree(this.group);
   }
 }
@@ -165,8 +157,8 @@ export function buildDungeon(floor) {
 
 export function buildTown(town) {
   return furnishPub(new Level({
-    bg: '#14162d', hemi: ['#a397da','#582f4f'], hemiPower: 1.31, sun: '#ffd9b7', sunPower: 1.34,
-    player: '#ffe7c5', playerPower: 12, playerRange: 11, torchPower: 16, torchRange: 10,
+    bg: '#14162d', hemi: ['#abbefa','#693564'], hemiPower: 1.38, sun: '#e9e1ff', sunPower: 1.28,
+    player: '#fff1e6', playerPower: 12, playerRange: 11, torchPower: 16, torchRange: 10,
   }), town, lcg(4242));
 }
 
@@ -174,64 +166,42 @@ export function buildTown(town) {
 
 export function buildTitle() {
   const level = new Level({
-    bg: '#151238', hemi: ['#96a4ff', '#58384c'], hemiPower: 0.92, sun: '#ffd0a0', sunPower: 1.35,
-    player: '#ffd0a0', playerPower: 8, playerRange: 10, torchPower: 19, torchRange: 15, fog: ['#1a1640', 20, 62],
+    bg: '#110c25', hemi: ['#b7bafe', '#603780'], hemiPower: 1.25, sun: '#ffdfdc', sunPower: 1.28,
+    fog: ['#55386e', 18, 123],
+    player: '#ffe0d4', playerPower: 8, playerRange: 9, torchPower: 15, torchRange: 9,
   });
-  const rng = lcg(99);
-  const parts = new Parts();
-  const street = surfaceMaterial('title-street', ['cobble', { base: '#56526e', alt: '#46425e', grout: '#181420', seed: 51 }]);
-  const path = surfaceMaterial('title-path', ['flags', { base: '#8c7460', alt: '#756052', grout: '#2a1e18', glow: '#00e6e6', crackCount: 3, seed: 53 }]);
-  const groundQ = new Quads(), pathQ = new Quads();
-  groundQ.top(-40, -45, 40, 20, 0);
-  pathQ.top(-1.6, -9, 5.2, 14, 0.015);
+  // Keep the 3D citizen and companion lit by the signs in Byte Street.
+  level.addLight(1, 2.9, -.5, '#ff1681', 2.65);
+  level.addLight(4.6, 2.4, .4, '#13bdff', 2.3);
+  level.addLight(-.8, 1.2, 1.1, '#537aff', 1.65);
+  buildCity(level, lcg(519));
 
-  prop.riftArch(parts.at([2.4, 0, -9], 0, 1.55));
-  level.portal(2.4, 4.1, -9, 0, 2.4, '#59f4ff', '#5a2cb8');
-  level.addLight(2.4, 3.5, -7.4, '#52e8ff', 2.2);
-  prop.statue(parts.at([-2.6, 0, -8], 0.25, 1.25));
-  prop.statue(parts.at([7.6, 0, -8], -0.25, 1.25));
-
-  // shopfront on the left, behind the logo
-  parts.add(geo.box(5.5, 7, 5, 0.12), '#5c3a4e', { p: [-8.4, 3.5, -5], shade: 0.7 });
-  parts.add(geo.box(6.1, 0.5, 5.6, 0.12), '#8a5a34', { p: [-8.4, 3.7, -5] });
-  parts.add(geo.box(1.7, 3.0, 0.16, 0.08), '#4a2c20', { p: [-7.4, 1.5, -2.45] });
-  for (const x of [-9.8, -6.6]) parts.lit(geo.box(1.0, 1.15, 0.06, 0), '#ffc872', { p: [x, 5.3, -2.47] });
-  for (const [x, z] of [[-5.4, -2.2], [-3.2, -6.5], [8.2, -5.5], [8.6, 1]]) {
-    prop.lampPost(parts.at([x, 0, z]));
-    level.glow(x, 3.05, z, '#ffc872', 2.6, 0.65, 0.05);
-    level.addLight(x, 3.05, z + 0.4, '#ffb45a', 1);
-  }
-  prop.crate(parts.at([-4.4, 0, -4.4], 0.4), '#3fe8ff');
-  prop.barrel(parts.at([-5.6, 0, -0.9]));
-  prop.barrel(parts.at([6.9, 0, -4.2]));
-  prop.crate(parts.at([8.1, 0, -2.6], -0.3), '#ff58c8');
-  prop.crystal(parts.at([5.9, 0, -6.4], 0, 1.2), '#c47bff');
-  prop.plant(parts.at([-4.9, 0, -1.6]));
-
-  for (let x = -34; x < 36; x += 7.5) {
-    prop.building(parts.at([x + rng() * 2, 0, -23 - rng() * 9]), 5 + rng() * 2, 7 + rng() * 15, 5, rng() < 0.5 ? '#2c2852' : '#243456', rng);
-  }
-  for (const x of [-19, -15, 15, 19]) prop.building(parts.at([x, 0, -10 - rng() * 5]), 4.5, 6 + rng() * 7, 4.5, '#33264c', rng);
-
-  // binary rain
-  const glyphs = ['0', '1'].map((ch) => textPlane(ch, { color: '#4dffa0', width: 0.34, height: 0.34 }));
-  const drops = [];
-  for (let i = 0; i < 90; i++) {
-    const m = glyphs[i % 2].clone();
-    m.material = glyphs[i % 2].material;
-    m.position.set(rng() * 40 - 20, rng() * 13, -14 + rng() * 11);
-    m.scale.setScalar(0.45 + rng() * 0.65);
-    m.userData.speed = 1 + rng() * 2.6;
-    level.group.add(m);
-    drops.push(m);
-  }
-  level.animators.push((t, dt) => {
-    for (const d of drops) {
-      d.position.y -= d.userData.speed * dt;
-      if (d.position.y < 0.2) d.position.y = 13;
+  // A single draw call for the rain between the models and the street.
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const rand = lcg(99);
+    const drops = new Float32Array(320 * 6);
+    for (let i = 0; i < drops.length; i += 6) {
+      drops[i] = rand() * 24 - 12;
+      drops[i + 1] = rand() * 11 - 1;
+      drops[i + 2] = drops[i + 5] = -rand() * 10;
+      drops[i + 3] = drops[i] - .018;
+      drops[i + 4] = drops[i + 1] - rand() * .16 - .07;
     }
-  });
-
-  level.group.add(groundQ.mesh(street, false), pathQ.mesh(path, false), parts.build());
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(drops, 3));
+    level.group.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
+      color: '#cbd9ff', transparent: true, opacity: .16, blending: THREE.AdditiveBlending, depthWrite: false,
+    })));
+    level.animators.push((_, dt) => {
+      for (let i = 0; i < drops.length; i += 6) {
+        const step = drops[i + 1] < -1 ? 11 : -dt * 5.8;
+        drops[i + 1] += step;
+        drops[i + 4] += step;
+        drops[i] += step * .1;
+        drops[i + 3] += step * .1;
+      }
+      geo.attributes.position.needsUpdate = true;
+    });
+  }
   return level;
 }

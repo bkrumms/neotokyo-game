@@ -2,7 +2,17 @@
 
 **[Play in your browser](https://bkrumms.github.io/neotokyo-game/)**
 
-Start at Angie’s Pub, pick your companion and descend into the Rift. Fight through four regions, collect gear and face Gatekeeper Null on floor 20.
+Choose a companion and start in Citizen Plaza. Press **M** to see Citadel Edge. The UAEC is using stolen Citizen IDs to infiltrate Neo Tokyo. Open the Journal with **J** to read The Whisperer’s briefing.
+
+Cross the teal bridge to the **Rift Lab**. Thrasher enchants equipment on the left. The Rift Door stands on the right. In between, look for the **Terminal** beneath the Neo Tokyo city map. Click it or press **E** nearby. **Store equipment** opens your stash and pack. **View breach report** connects you to Firestorm (Outer Citizen #3685), who marks Commander Voss’s floor in your Journal. You can ask him before your first dive.
+
+Cross the other bridges to **Angie’s Pub** for supplies, the **Black Market** for WhiteCoco’s mystery gear or the **Citizen Library** for Seize’s appraisal service. Follow Market Street past SpaceLlama’s weapons and Crasher’s **Shibuya Mall**. The street loops back to the lab via the East Overlook.
+
+Three visiting Citizens at Angie’s offer a monster hunt, a named bounty and a recovery quest. Each gives you a floor, a target and a reward. Gold map markers point to bounty targets and lost cartridges. The visitors change after each dive, and your accepted quests stay with you. Back in town, press **J** to collect Bytes and XP.
+
+If you skip the report, the signal reveals the breach when you reach floor 30. Each character’s target stays on the same floor between 31 and 39 across dives. Follow the floor markings through the UAEC garrison and defeat Commander Voss. His targeting beam locks before he fires, so move sideways when it appears.
+
+Collect your loot and press **T** for a free return from the cleared breach, or keep descending. Retirement is optional. In the district, use the Journal or speak to The Whisperer at Angie’s Pub to create a successor. Confirming retirement records your victory in the Journal and starts a fresh level 1 Citizen with starter gear, 50 Bytes and an empty stash.
 
 [![The Speakeasy Underbelly in the Rift](https://raw.githubusercontent.com/bkrumms/neotokyo-game/main/.github/rift.png)](https://bkrumms.github.io/neotokyo-game/)
 
@@ -14,12 +24,111 @@ Use a desktop browser with WebGL and hardware acceleration enabled. Progress sta
 | --- | --- |
 | Move | Click the ground or use WASD |
 | Attack repeatedly | Hold left mouse, Space or Z |
-| Attack in place | Shift + hold left mouse |
+| Sprint | Hold Shift while moving with the mouse, WASD or arrow keys |
+| Attack in place | Ctrl + hold left mouse |
 | Prana Burst | Right mouse or X |
 | Interact | E |
 | Health potion, Prana vial, town scroll | 1, 2, 3 |
 | Pack, character, journal, map | I, C, J, M |
+| Passive Circuit and loot odds | P |
+| Weapon Proficiency | K |
+| Gear bonuses and penalties | G |
 | Zoom | Mouse wheel |
+
+## Build your character
+
+Open the **Passive Circuit** with **P**. You start with one point and earn one per level through level 30. The four rings open at character levels **1, 4, 10 and 18**. Follow a path from the centre and select a node to preview its bonuses. You can refund points for free in town as long as the remaining nodes stay connected.
+
+Fortune improves Luck and loot. Salvage increases Bytes, experience and marked encounters. Might and Arsenal specialise in melee weapons and guns. Tempo speeds up both, and Guard improves survival.
+
+Rift gear normally rolls one to three modifiers. Unidentified Epic and Legendary items can roll up to ten, plus built-in effects. Hover over an item or its dungeon label to see buffs in green and penalties in red. The list shows each roll’s rarity. Effects marked “included” already count toward the item’s displayed stats.
+
+Every unidentified item has at least one hidden modifier. Hover over the item to see the identification fee in Bytes. Visit Seize, the Lore Master (#3887), and right-click the item in your pack to reveal its effects. The price and rolls stay the same across visits and saves.
+
+Item backgrounds count all listed buffs and penalties together, including built-in effects. Green means 1–3, blue 4–6, purple 7–9, and yellow 10 or more. Unidentified gear and items with no effects have a neutral background. The border shows item rarity, and a red exclamation mark means you cannot equip the item yet.
+
+Watch for marked enemies on ordinary floors. Hoarders pay triple Bytes, Couriers drop gear with at least two modifiers, and Overseers give double experience and a guaranteed item.
+
+## Train with weapons
+
+Press **K** to spend weapon points. You earn two per level starting at level 2. Each rank costs one point. Start in the centre with Melee or Guns, then choose a speciality. Your character needs both the level and the earlier ranks to train a new tier.
+
+| Tier | Character level | General ranks in the family | Earlier ranks in the speciality |
+| --- | ---: | ---: | ---: |
+| Melee or Guns | 2 | 0 | 0 |
+| Speciality I | 5 | 2 | 0 |
+| Speciality II | 10 | 2 | 2 |
+| Speciality III | 15 | 2 | 4 |
+| Capstone | 25 | 4 | 8 |
+
+Existing characters keep all earned points. If a saved skill needs a higher level, its points return to that tree for you to spend again.
+
+| Melee | Capstone | Guns | Capstone |
+| --- | --- | --- | --- |
+| Knives | Execution guarantees critical hits at or below 35% enemy health. | Pistols | Twin Shot adds a second round for 60% damage. |
+| Swords | Afterimage boosts every fifth swing by 60% damage and 50% arc. | Shotguns | Scatter adds three full-strength pellets. |
+| Two-handed | Shockwave sends 40% damage to enemies near the first hit. | Rifles | Piercing lets each round pass through two extra enemies. |
+| Brawling | Leech restores 3% of maximum Integrity on the first hit. | Heavy guns | Demolition enlarges blasts by 35% and gives solid rounds a small blast. |
+
+The weapon tooltip lists every class it trains with. A Buster Sword uses both Swords and Two-handed. Switching weapons changes your active bonuses automatically. Refund ranks for free in town, working back from the outside.
+
+## Find rarer equipment
+
+Press **G** to compare all 35 modifiers from your equipment, installed chips and Passive Circuit. The Net column adds bonuses and penalties before applying limits. Hover over a row for its limits. The rarity beside a modifier reflects how often that particular bonus rolls, independently of the item's rarity. Each eligible Common modifier has a base weight of 12, Rare 6, Epic 3 and Legendary 1. A slot gives its preferred stats 50% more weight.
+
+Some equipment restores Integrity or Prana when your weapon hits. A 4% Integrity bonus restores 2 points when enemies lose 50 health. Overkill damage gives no extra recovery. A negative roll drains the resource on hit, stopping at 1 Integrity or 0 Prana.
+
+Damage reduction applies after armour. Damage reflection returns a share of lost Integrity to the enemy that hit you, including ranged attackers. Dodging or blocking prevents both the damage and its reflection.
+
+Each bonus line on newly rolled gear has its own **10% chance to become a penalty**. That includes flat attribute and Integrity bonuses. A piece with two bonuses has a 19% chance of at least one penalty. Three bonuses raise that chance to 27.1%, and four to 34.39%. Base weapon damage, speed, accuracy, armour and equipment requirements stay intact. Starter gear and previous rolls are preserved. Shop stock refreshes after a dive, and the preview shows the exact bonuses you will buy.
+
+The **Journal (J)** shows how often each tier appears **after** an item drop succeeds. Luck affects the chance of finding gear and rolling extra modifiers. The floor determines the rarity mix. Bosses roll stronger stats within the current floor's tiers.
+
+| Tier | First possible floor | Share of floor 20 drops | Minimum dungeon modifiers |
+| --- | ---: | ---: | ---: |
+| Common | 1 | 31.3% | 1 |
+| Rare | 3 | 42% | 1 |
+| Epic | 7 | 22.5% | 2 |
+| Legendary | 12 | 4.2% | 3 |
+
+Tiers use trait counts from the August 2026 sample of 2,132 Neo Tokyo Citizens. Traits seen up to 10 times are Legendary, 11–40 are Epic, 41–63 are Rare and 64 or more are Common. Pants share their original apparel trait. The Metraidish set was absent from the Citizen sample, so it uses its single occurrence in the larger census of 2,495 Item Caches. Accessories have game-specific tiers.
+
+Hover over identified gear to see its tier, trait frequency where available and earliest drop floor. Some weapons require deeper floors than the tier minimum.
+
+Deeper floors pay more. Each floor after the first adds 7.2% of the enemy’s starting bounty before rounding and 8% of an item’s base resale value before rarity, prefix and random variation. Gear you already own keeps its original depth roll.
+
+## Shopping in town
+
+Hover over a shop square to inspect an item, then click to buy it. SpaceLlama (#2224) offers up to six weapons and Crasher (#2957) offers up to ten pieces of armour. Your character level determines which items they can offer. Gear restocks after each dive. The Whisperer (#3825) sells potions and Town Scrolls.
+
+Gear prices at SpaceLlama, Crasher and WhiteCoco increase with your character level. Each level after the first adds 20% of the original quote. A 100-Byte quote becomes 280 Bytes at level 10 and 480 at level 20. This increase applies only to equipment purchases.
+
+SpaceLlama and Crasher show the exact effects you’ll buy. The number in each square counts all buffs and penalties. Every restock includes a piece with at least two random modifiers. Epic and Legendary gear can roll up to eight, plus built-in effects. The price includes one roll. Extra buffs raise the price according to their strength, rarity and total count. Penalties add no cost.
+
+WhiteCoco (#4000) offers nine gray items. Each quote starts with the base value of the gear. Paying the displayed price immediately reveals its rarity, buffs and penalties. Reopening a shop or loading a save keeps the same offers and sold slots.
+
+## Enchanting with Thrasher
+
+Click **Thrasher** (Citizen #1) or his computer terminal in the Rift Lab. Select identified gear in your pack or on your character to see the fee. Each attempt costs Bytes and cannot be undone. You’ll see the result after you pay.
+
+## Chip sockets
+
+Open your pack with **I** and select **Chip sockets**. Click a piece of identified gear, then install or eject a chip. You can also drag a chip directly onto gear. Ejection is free and requires one open pack square. Eject chips before selling their host.
+
+Common and Rare gear start with one socket, Epic gear with two and Legendary gear with three. Each piece accepts one chip of each type. Each installed chip adds one fixed bonus to the effect count. The bonus applies while the host is equipped.
+
+| Chip | Weapon | Other gear |
+|---|---|---|
+| Mirror | Critical damage | Damage reflection |
+| Firewall | Accuracy | Damage reduction |
+| Overclock | Attack speed | Movement speed |
+| Siphon | Integrity on hit | Prana on hit |
+| Cache | Bytes from kills | Item drop chance |
+| Ghost | Critical chance | Dodge chance |
+| Pulse | Burst damage | Burst recharge speed |
+| Uplink | Weapon range | Luck |
+
+Seize stocks three chips per dive. Grades I, II and III cost 35, 150 and 480 Bytes and unlock at character levels 1, 6 and 15. In the Rift, the same thresholds use floor depth. Ordinary enemies have a 3% chance to drop a chip and marked enemies have a 12% chance. Every boss drops a chip of the highest unlocked grade alongside its usual loot.
 
 ## Run locally
 

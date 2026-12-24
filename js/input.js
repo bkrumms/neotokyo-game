@@ -8,7 +8,7 @@ var Input = {
   down: false,
   attackKey: false,
 
-  mouse: { x: 0, y: 0, inside: false, leftHeld: false, rightHeld: false, shift: false },
+  mouse: { x: 0, y: 0, inside: false, leftHeld: false, rightHeld: false, shift: false, ctrl: false },
 
   _edges: {},
 
@@ -21,8 +21,8 @@ var Input = {
   },
 
   EDGES: {
-    KeyX: 'cast', KeyI: 'inventory', KeyB: 'inventory', KeyC: 'character', KeyJ: 'journal',
-    KeyM: 'map', KeyT: 'recall', KeyE: 'use', KeyQ: 'potion', KeyH: 'help', F1: 'help',
+    KeyX: 'cast', KeyI: 'inventory', KeyB: 'inventory', KeyC: 'character', KeyJ: 'journal', KeyP: 'circuit',
+    KeyM: 'map', KeyK: 'proficiency', KeyG: 'bonuses', KeyT: 'recall', KeyE: 'use', KeyQ: 'potion', KeyH: 'help', F1: 'help',
     Escape: 'back', Enter: 'confirm', F3: 'debug',
     Digit1: 'slot1', Digit2: 'slot2', Digit3: 'slot3', Digit4: 'slot4', Digit5: 'slot5', Digit6: 'slot6',
   },
@@ -44,6 +44,7 @@ var Input = {
       m.y = e.clientY;
       m.inside = true;
       m.shift = e.shiftKey;
+      m.ctrl = e.ctrlKey;
     });
     canvas.addEventListener('pointerleave', function () { m.inside = false; });
     canvas.addEventListener('pointerdown', function (e) {
@@ -51,6 +52,7 @@ var Input = {
       m.y = e.clientY;
       m.inside = true;
       m.shift = e.shiftKey;
+      m.ctrl = e.ctrlKey;
       if (e.button === 0) { m.leftHeld = true; self._edges.click = true; }
       if (e.button === 2) { m.rightHeld = true; self._edges.rightClick = true; }
     });
@@ -71,14 +73,15 @@ var Input = {
 
   releaseAll: function () {
     this.left = this.right = this.up = this.down = this.attackKey = false;
-    this.mouse.leftHeld = this.mouse.rightHeld = this.mouse.shift = false;
+    this.mouse.leftHeld = this.mouse.rightHeld = this.mouse.shift = this.mouse.ctrl = false;
     this.clearEdges();
   },
 
   _down: function (e) {
     if (e.target && e.target.tagName === 'INPUT') return;
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'Shift') this.mouse.shift = true;
+    if (e.key === 'Control') this.mouse.ctrl = true;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     var hold = this.KEYS[e.code];
     if (hold) {
       if (!this[hold]) this._edges[hold] = true;
@@ -93,7 +96,8 @@ var Input = {
   },
 
   _up: function (e) {
-    if (e.key === 'Shift') this.mouse.shift = false;
+    if (e.key === 'Shift') this.mouse.shift = e.shiftKey;
+    if (e.key === 'Control') this.mouse.ctrl = e.ctrlKey;
     var hold = this.KEYS[e.code];
     if (hold) this[hold] = false;
   },

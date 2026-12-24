@@ -46,61 +46,63 @@ export class Minimap {
       g.fill();
     };
     for (const e of game.enemies) {
+      if (e.questId && !e.dead) { dot(e.x,e.y,'#ffd865',1); continue; }
       if (!e.dead && game.explored[Math.floor(e.y / T) * cols + Math.floor(e.x / T)] && Math.hypot(e.x - p.x, e.y - p.y) < 330) dot(e.x, e.y, '#ff4a3c', e.isBoss ? 1.1 : 0.5);
     }
+    for(const u of game.pickups)if(u.questId&&!u.dead)dot(u.x,u.y,'#ffd865',.86);
     if (game.pet) dot(game.pet.x, game.pet.y, '#7dff9a', 0.45);
     dot(p.x, p.y, '#ffffff', 0.75);
   }
 
-  // Keep the whole pub visible, even from the far side of the room.
+  // Camera-aligned district plan, including both entrances to Market Street.
   pub(g, game, small) {
-    const { width, height } = g.canvas, T = CONFIG.TILE;
-    const a = width / 36, b = height / 36;
-    const point = p => [p.x / T, p.y / T];
-    const sx = Town.spawn.x / T, sy = Town.spawn.y / T;
-    g.setTransform(a, b, -a, b, width/2 - 4*a, height/2 - 18*b);
-    g.fillStyle = '#523344';
-    g.fillRect(1, 1, Town.cols-2, Town.rows-2);
-    g.strokeStyle = '#ca9460';
-    g.lineWidth = .24;
-    g.strokeRect(1, 1, Town.cols-2, Town.rows-2);
-    g.fillStyle = '#9f4955';
-    g.fillRect(sx-1.25, sy, 2.5, 13-sy);
-    g.fillStyle = '#5d606f';
-    g.fillRect(sx, sy-.63, 9, 1.26);
-    g.fillStyle = '#172138';
-    for (const f of Town.furniture) g.fillRect(f.tx, f.ty, 1.03, 1.03);
-    g.beginPath();
-    g.arc(sx, sy, 2.32, 0, 2*Math.PI);
-    g.fillStyle = '#16516a';
-    g.fill();
-    g.stroke();
-    const pin = (p, color, name, r) => {
-      const [x, y] = point(p);
-      g.fillStyle = color;
-      g.strokeStyle = '#171324';
-      g.lineWidth = small ? .2 : .13;
+    const {width,height}=g.canvas, T=CONFIG.TILE;
+    const a=width/64, b=height/63;
+    const current=Town.areaAt(game.player.x/T,game.player.y/T);
+    if(!small){
+      g.fillStyle='#070d1def';g.fillRect(0,0,width,height);
+      g.fillStyle='#9ce9ff';g.font='bold 17px Consolas, monospace';g.textAlign='left';
+      g.fillText('C I T A D E L   E D G E',20,30);
+      g.fillStyle='#dedffb';g.font='14px Arial';g.fillText(current?.name || 'Skywalk',20,50);
+    }
+    g.setTransform(a,b,-a,b,width/2-9*a,height/2-31*b);
+    for(const area of Town.areas){
+      const {x,y,w,h,ink}=area;
+      g.fillStyle=ink+(area===current?'65':area.link?'44':'2e');
+      g.fillRect(x,y,w,h);
+      g.lineWidth=small ? .27:.105;
+      g.strokeStyle=ink;g.strokeRect(x,y,w,h);
+    }
+    for(const {tx,ty} of Town.furniture){
+      g.fillStyle='#0a0e21bb';g.fillRect(tx,ty,1,1);
+    }
+    const pin=(p,ink,r,label,offset=-12)=>{
+      const x=p.x/T,y=p.y/T;
       g.beginPath();
-      if (name) g.rect(x-r, y-r, 2*r, 2*r);
-      else g.arc(x, y, r, 0, 2*Math.PI);
-      g.fill();
-      g.stroke();
-      if (small || !name) return;
-      g.save();
-      const pt = g.getTransform().transformPoint({ x, y });
-      g.resetTransform();
-      g.textAlign = 'center';
-      g.font = 'bold 16px Georgia,serif';
-      g.lineJoin = 'round';
-      g.lineWidth = 5;
-      g.strokeText(name, pt.x, pt.y - 17);
-      g.fillText(name, pt.x, pt.y - 17);
+      if(label)g.rect(x-r,y-r,r*2,r*2);else g.arc(x,y,r,0,2*Math.PI);
+      g.fillStyle=ink;g.fill();g.strokeStyle='#101322';g.lineWidth=small ? .24:.12;g.stroke();
+      if(small||!label)return;
+      const pt=g.getTransform().transformPoint({x,y});
+      g.save();g.resetTransform();
+      g.font='bold 14px Arial';g.textAlign='center';g.lineJoin='round';
+      g.strokeStyle='#070e20';g.lineWidth=5;
+      g.strokeText(label,pt.x,pt.y+offset);g.fillText(label,pt.x,pt.y+offset);
       g.restore();
     };
-    for (const n of Town.npcs) pin(n, '#ffd081', n.title, .44);
-    pin(Town.chest, '#ffa572', 'Stash', .45);
-    pin(Town.portal, '#43faff', 'Rift Door', .58);
-    if (game.pet) pin(game.pet, '#95ffba', '', .36);
-    pin(game.player, '#ffffff', '', .64);
+    for(const n of Town.npcs){
+      const room=Town.areaAt(n.tx,n.ty);
+      if(n.offer){pin(n,'#95f3cf',.32);continue;}
+      const names={angie:"Angie’s Pub · Quests",oracle:'Seize · Lore Master',fence:'WhiteCoco · Black Market',
+        enchanter:'Thrasher',arms:'Weapons',armor:'Shibuya Mall · Armor'};
+      pin(n,room.ink,.53,names[n.id]);
+    }
+    pin(Town.chest,'#8feadf',.48,'Terminal');
+    pin(Town.portal,'#6eefff',.55,'Rift Door',24);
+    if(game.pet)pin(game.pet,'#98ffbe',.34);
+    pin(game.player,'#fff',.62);
+    if(!small){
+      g.resetTransform();g.fillStyle='#c1d1ec';g.font='14px Arial';g.textAlign='left';
+      g.fillText('Hold Shift to sprint  ·  Meet visiting Citizens at Angie’s for quests',20,height-18);
+    }
   }
 }

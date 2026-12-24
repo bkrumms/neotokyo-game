@@ -2,6 +2,7 @@
 // for. Whoever wears or holds that item gets the model: townsfolk and player alike.
 // A model that fails to load is skipped, and the look built in code is used instead.
 // The list of models comes from js/model_list.js, written by tools/blender/list_models.py.
+import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 
@@ -46,6 +47,23 @@ export async function loadModels(first = [], background = true) {
 }
 
 export const hasModel = (key) => loaded.has(key);
+
+// A shop display uses the exported rest geometry, without skeletons, combat
+// controllers or shadows. Keep the shared buffers and normal frustum culling.
+export function displayModel(key) {
+  const source=loaded.get(key);
+  if(!source)return null;
+  const display=new THREE.Group();
+  display.name=key;
+  source.scene.updateMatrixWorld(true);
+  source.scene.traverse(o=>{
+    if(!o.isMesh)return;
+    const mesh=new THREE.Mesh(o.geometry,o.material.clone());
+    mesh.applyMatrix4(o.matrixWorld);
+    display.add(mesh);
+  });
+  return display;
+}
 
 /**
  * A fresh copy of the model for an art key (shared geometry, its own materials), or null.

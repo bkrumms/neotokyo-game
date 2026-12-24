@@ -7,7 +7,10 @@ import { weaponFromArt } from './weaponArt.js';
 import { heavyGrip, gunGrip, fistGrip, bladeGrip } from './heavyGrip.js';
 import { copyModel, want } from './models.js';
 import { fitHands, wristGeometry } from './hands.js';
+import { dressWhisperer, serveDrink } from './whisperer.js';
 import { drape, fitPants } from './garments.js';
+import { fitBoots, walkCycle, followStride } from './walk.js';
+import { driveStrike } from './melee.js';
 
 export const SKINS = ['#f2c8a4', '#d59d73', '#a5694a', '#6d4430', '#86a066', '#5493c4', '#b2646e'];
 export const HAIR_COLORS = ['#67402c', '#b85826', '#dfb55c', '#d04066', '#38cfdc', '#8d68ea', '#e6e4ee'];
@@ -343,6 +346,27 @@ function garmentDyes(art, separates) {
   return separates ? { gloves, trim } : { pants, boots, gloves, trim };
 }
 
+// The dealer carries a dagger with the same hooked edge and guard as the
+// full-length drop. Keep the wrapped grip and pommel at their original size.
+function fitDealerDagger(weapon) {
+  const guard = .159, scale = .29;
+  weapon.traverse(part => {
+    if (!part.isMesh || part.material.name === 'leather') return;
+    const g = part.geometry.clone();
+    g.userData = {};
+    const pos = g.attributes.position;
+    for (let i=0; i<pos.count; i++) {
+      const y = pos.getY(i);
+      if (part.material.name === 'steel' && y <= guard) continue;
+      pos.setXYZ(i, pos.getX(i)*.55, guard + (y-guard)*scale, pos.getZ(i)*.33);
+    }
+    g.computeVertexNormals();
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+    part.geometry = g;
+  });
+}
+
 export class Humanoid {
   constructor(spec) {
     this.spec = {
@@ -389,8 +413,15 @@ export class Humanoid {
     if (hem) this._dress(hem, citizen ? 1 : s.bulk, s.hemArt);
     if (pants) this._dress(pants, citizen ? 1 : s.bulk, s.pantsArt);
     if (helmet) this.head.add(helmet.scene);
+    fitBoots(this);
     this._holdWeapon(s, J);
+    const type = this.heldModel?.notes.gunPose;
+    const weight = this.heavyPose ? (this.heldModel.notes.meleeStyle === 'red' ? .46 : .94)
+      : this.gunPose ? (['bfg','rotary','launcher','gravity'].includes(type) ? 1 : .56)
+      : this.bladePose ? .24 : 0;
+    this.walk = { forward:1, lateral:0, drive:0, bounce:0, weight };
     this.poseHands = fitHands(this);
+    if (s.bartender) dressWhisperer(this);
     this.rig.scale.setScalar(s.scale * 1.08);
     if (citizen || body) {
       // The Citizen GLB and its garments share the average-build skeleton.
@@ -451,6 +482,15 @@ export class Humanoid {
     // Open helms fit the standard head. Enlarge uncovered faces at dungeon distance.
     this.head.position.y -= helmet ? 0.055 : 0.075;
     this.head.scale.setScalar(helmet ? 1.07 : 1.22);
+    if (s.eyeGlow && hides !== 'head') {
+      const eyes = new Parts();
+      for (const side of [-1, 1]) {
+        eyes.lit(geo.sphere(.048), s.eyeGlow, {
+          p:[side*.082,.248,.211], s:[1.13,.69,.39], r:[0,side*.42,side*.12],
+        });
+      }
+      this.head.add(eyes.build(this.mats));
+    }
   }
 
   /** Clothes are modelled on an average build: widen them to fit, and bind them to these bones. */
@@ -628,12 +668,25 @@ export class Humanoid {
       // very slim art is broadened a little so it still reads at game distance
       const art = ITEM_ART[s.weaponArt];
       if (!made) held.scale.set(1.1, 1.1, art && art.w / art.h < 0.27 ? 1.55 : 1.1);
+      if (made && s.dagger) fitDealerDagger(held);
+      if (made && s.hiltOnly) {
+        // The steel primitive includes the pommel, grip and emitter jaws.
+        held.traverse(part => { if (part.isMesh) part.visible = part.material.name === 'steel'; });
+      }
       this.held = held;
       this.heldModel = made;
       this.form = 0;
-      if (CONFIG.SWORD_STYLES[s.weaponArt]) {
-        // Measure along the grip axis before parenting the model to the arm.
-        this.bladeTip = new THREE.Box3().setFromObject(held, true).max.y / held.scale.y;
+      if (!s.hiltOnly && !s.bladeRest && !isRangedBase(s.weapon) && !made?.notes.fistGrip && s.weaponArt !== 'weapon/17') {
+        // Measure in grip space before attaching to the palm. The Charge
+        // Blade has a longer reach in its overhead sword form.
+        const length = () => new THREE.Box3().setFromObject(held, true).max.y / held.scale.y;
+        this.trailTip = length();
+        if (CONFIG.SWORD_STYLES[s.weaponArt]) this.bladeTip = this.trailTip;
+        if (made?.morphs.length) {
+          made.setForm(1);
+          this.extendedTip = length();
+          made.setForm(0);
+        }
       }
       this.socket.add(held);
     }
@@ -645,41 +698,48 @@ export class Humanoid {
     this.ranged = isRangedBase(s.weapon);
     this.gunPose = this.ranged ? gunGrip(this, this.heldModel?.notes) : null;
     this.fistPose = this.heldModel?.notes.fistGrip ? fistGrip(this) : null;
-    const separation = this.heldModel?.notes.supportGrip;
+    this.barePunch = !s.weapon ? fistGrip(this) : null;
+    // A merchant's one-handed resting pose overrides the weapon's combat grip.
+    const separation = s.bladeRest ? 0 : this.heldModel?.notes.supportGrip;
     const style = this.heldModel?.notes.meleeStyle || CONFIG.SWORD_STYLES[s.weaponArt]
       || (this.heldModel?.morphs.length ? 'charge' : null);
     this.heavyPose = !this.ranged && separation > 0 && separation <= .4 ? heavyGrip(this, separation, style) : null;
-    this.bladePose = !this.ranged && !this.heavyPose ? bladeGrip(this, style) : null;
+    this.bladePose = !this.ranged && !this.heavyPose ? bladeGrip(this, s.bladeRest ? 'sword' : style) : null;
     this.socket.rotation.x = this.ranged ? 2.15 : 1.45;
   }
 
   /** st: { moving, rate, swing (0..1|null), swingStep, chaining, aim, cast (0..1|null), dead (0..1), pose } */
   update(dt, st = {}) {
     this.t += dt;
-    const target = st.moving ? 1 : 0;
-    this.blend += (target - this.blend) * Math.min(1, dt * 12);
-    if (st.moving) this.phase += dt * (st.rate || 10.5);
-    const m = this.blend;
-    const s = Math.sin(this.phase), co = Math.cos(this.phase);
-    const breath = Math.sin(this.t * 2.1) * 0.01;
+    const breath = Math.sin(this.t * 2.1) * .01;
     const armed = !!this.spec.weapon;
-    const rest = this.ranged ? 2.15 : 1.45;
-
-    // Plant the big boots a little apart at rest, then narrow the stride on the run.
-    const stance = (1 - m) * 0.054;
-    this.legL.rotation.set(s * 0.68 * m, 0.08 * (1 - m), stance);
-    this.legR.rotation.set(-s * 0.68 * m, -0.08 * (1 - m), -stance);
-    this.kneeL.rotation.x = 0.04 + Math.max(0, -co) * 1.15 * m;
-    this.kneeR.rotation.x = 0.04 + Math.max(0, co) * 1.15 * m;
-    this.hips.position.y = HIP_Y + (Math.abs(co) * 0.065 - 0.035) * m + breath * 0.6;
-    this.torso.rotation.set(0.12 * m, s * 0.13 * m, 0);
-    this.head.rotation.set(-0.07 * m, -s * 0.1 * m + Math.sin(this.t * 0.6) * 0.08 * (1 - m), 0);
-    this.armL.rotation.set(-s * 0.62 * m, 0, -0.07 + breath * 2.6);
-    this.armR.rotation.set(s * 0.5 * m - (armed ? 0.12 : 0), 0, (armed ? -0.02 : 0.07) - breath * 2.6);
-    this.elbowL.rotation.set(-0.2 - Math.max(0, s) * 0.6 * m, 0, 0);
-    this.elbowR.rotation.set(-(armed ? 0.36 : 0.2) - Math.max(0, -s) * 0.45 * m, 0, 0);
-    // at ease a blade is carried up and out so it reads from the camera
-    this.socket.rotation.set(this.ranged ? rest : 0.9, 0, this.ranged ? 0.1 : 0.42);
+    walkCycle(this, st, dt, breath);
+    const m = this.blend, {drive, follow, bounce} = this.walk;
+    this.torso.rotation.set(0, 0, 0);
+    this.head.rotation.set(0, Math.sin(this.t * .6) * .08 * (1-m), 0);
+    // The bind pose already spreads the arms. Draw the elbows in alongside
+    // the ribs, opening on the backswing and folding as the hand comes up.
+    const tuck = .07 + .126*m - breath*2.6*(1-m);
+    const pump = (.414 + .16*this.walk.sprint)*drive;
+    const bend = -.2 - (.245 + .52*this.walk.sprint)*m;
+    this.armL.rotation.set(.09*m + pump, -.055*m, -tuck);
+    this.elbowL.rotation.set(bend + .156*follow, 0, .077*m);
+    this.armR.rotation.set(.09*m - pump, .055*m, tuck);
+    this.elbowR.rotation.set(bend - .156*follow, 0, -.077*m);
+    this.socket.rotation.set(.9, 0, .42);
+    if (armed) {
+      // A pistol stays in the firing hand with the muzzle downrange. A
+      // short melee weapon has room for a wider, lower arm swing.
+      const pistol = this.ranged && !this.gunPose;
+      const pump = pistol ? .115 : .28;
+      const upper = -.12 + (pistol ? .04 : .19)*m - pump*drive;
+      const bend = -.36 - (pistol ? .54 : .29)*m - .08*follow;
+      this.armR.rotation.set(upper, .055*m, tuck - .09*(1-m));
+      this.elbowR.rotation.set(bend, 0, -.077*m);
+      const carry = pistol ? Math.PI/2 + .17 : 1.04;
+      this.socket.rotation.set(lerp(this.ranged ? 2.15 : .9, carry - upper - bend + .035*bounce, m),
+        0, pistol ? .1 - .08*m : .42);
+    }
     // turn the flat of the weapon a little toward the viewer
     if (this.held) {
       const carryRoll = this.heldModel?.notes.carryRoll ?? 0.8;
@@ -727,7 +787,7 @@ export class Humanoid {
       this.elbowL.rotation.set(-.62, 0, 0);
       this.socket.rotation.set(Math.PI, 0, 0);
       this.torso.rotation.y = 0;
-    } else if (!this.ranged && !this.fistPose && !this.bladePose && !this.heavyPose && st.swing != null) {
+    } else if (armed && !this.ranged && !this.fistPose && !this.bladePose && !this.heavyPose && st.swing != null) {
       const p = st.swing;
       const cut = CUTS[st.swingStep || 0];
       const start = CONFIG.MELEE_START, end = CONFIG.MELEE_END;
@@ -741,12 +801,10 @@ export class Humanoid {
       this.armR.rotation.x = lerp(this.armR.rotation.x, at(cut.lift), weight);
       this.armR.rotation.z = lerp(this.armR.rotation.z, at(cut.reach), weight);
       this.elbowR.rotation.x = lerp(this.elbowR.rotation.x, at(cut.bend), weight);
-      this.socket.rotation.x = lerp(0.9, at(cut.wrist) + 0.48 * Math.sin(k * Math.PI), weight);
+      this.socket.rotation.x = lerp(this.socket.rotation.x, at(cut.wrist) + 0.48 * Math.sin(k * Math.PI), weight);
       this.socket.rotation.z = lerp(0.42, at(cut.roll), weight);
       this.armL.rotation.x += weight * twist * 0.55;
       this.elbowL.rotation.x -= weight * 0.48;
-      this.legL.rotation.x -= 0.24 * weight * k;
-      this.kneeL.rotation.x += 0.34 * weight * k;
     }
 
     if (st.cast != null) {
@@ -761,6 +819,18 @@ export class Humanoid {
     if (this.bladePose) this.bladePose(st, breath, dt);
     if (this.gunPose) this.gunPose(st, breath, dt);
     if (this.fistPose) this.fistPose(st, breath);
+    if (this.barePunch) this.barePunch(st, breath, dt);
+    driveStrike(this, st, dt);
+    followStride(this, st);
+    if (this.spec.hiltOnly) {
+      // The saber stays at the right hip. Reach for the keys with the free hand.
+      const k = this.keyReach = THREE.MathUtils.damp(this.keyReach || 0, st.pose === 'keyboard' ? 1 : 0, 6, dt);
+      this.armL.rotation.x -= .36*k;
+      this.elbowL.rotation.set(-.2 + (-.84 + .045*Math.sin(this.t*9))*k,-.16*k,.05*k);
+      this.head.rotation.x = .23*k;
+      this.head.rotation.y += .32*k;
+    }
+    if (this.drink) serveDrink(this, breath);
     this.poseHands();
 
     const fall = st.dead ? Math.min(1, st.dead * 1.8) : 0;
@@ -838,15 +908,26 @@ export function heroSpec(player) {
   };
 }
 
-/** Citizen layer IDs from the portraits in tools/build_npc_sprites.py. */
+// Outfits match the numbered Citizen portraits in Town. The Whisperer wears a custom visor and tuxedo.
 export const NPC_SPECS = {
-  angie: { skin: '#9cb962', hair: 'bald', implant: 'angie', armor: 'longcoat', armorArt: 'cloth/15', coatColor: '#bd3a82', coatTrim: '#5a48c0', shirtColor: '#cdb85e', tie: '#6b3da8', pants: '#514370', boots: '#503553', gloves: '#754077', outfit: '#bd3a82', scale: 1.03 },
-  arms: { skin: '#4ea47c', helm: 'goggles', helmArt: 'helm/12', armor: 'longcoat', armorArt: 'cloth/8', coatColor: '#6b4a34', coatTrim: '#a88a5c', shirtColor: '#b8ac94', pants: '#594337', boots: '#563522', gloves: '#70442f', weapon: 'saber', weaponArt: 'weapon/5-0', outfit: '#6b4a34', eyeGlow: '#c47bff' },
-  armor: { body: 'body/1', armorArt: 'cloth/22', helmArt: 'helm/20', weapon: 'knife', weaponArt: 'weapon/2-0', skin: '#3489bc', helm: 'insect', armor: 'bare', pants: '#4c443f', boots: '#1d2744', gloves: '#8fa3bc', hands: '#3489bc', bulk: 1.2, scale: 1.08, outfit: '#3489bc' },
-  oracle: { skin: '#c9a08c', helm: 'hood', helmArt: 'helm/5', armor: 'longcoat', armorArt: 'cloth/33', coatColor: '#71904c', coatTrim: '#2f4f8c', shirtColor: '#34457a', pants: '#304078', boots: '#374464', gloves: '#55677e', weapon: 'cleaver', weaponArt: 'weapon/15-0', outfit: '#71904c', scale: .95 },
-  fence: { skin: '#bc6670', hair: 'bald', implant: 'fence', armor: 'longcoat', armorArt: 'cloth/3', coatColor: '#702a70', coatTrim: '#b04aa0', shirtColor: '#32243e', tie: '#1c1622', pants: '#622957', boots: '#42243e', gloves: '#402c46', weapon: 'blade', weaponArt: 'weapon/9-0', outfit: '#702a70', scale: .98 },
+  enchanter: { skin:'#ad6742', hair:'bald', helmArt:'helm/40', armorArt:'cloth/39', pantsArt:'pants/39',
+    weapon:'blade', weaponArt:'weapon/16-0', hiltOnly:true, bladeRest:[-.49,-.087,.17,0,-.38,-.31,0],
+    gloves:'#983346', outfit:'#9daccf', bulk:1.04 },
+  angie: { skin:'#bd595f', hands:'#bd595f', hair:'bald', implant:'none', bartender:true,
+    armorArt:'cloth/14', hemArt:'hem/14', pantsArt:'pants/16', gloves:'#352635', outfit:'#2c2431', scale:1.03 },
+  arms: { skin:'#21b3ab', hands:'#21b3ab', helmArt:'helm/56', armorArt:'cloth/56', pantsArt:'pants/56',
+    weapon:'knife', weaponArt:'weapon/25-0', dagger:true, bladeRest:[-.71,.59,.04,0,2.14,.48,-.51],
+    eyeGlow:'#25efb0', gloves:'#993a32', outfit:'#344a85' },
+  armor: { skin:'#d29481', hands:'#d29481', hair:'bald', helmArt:'helm/39', armorArt:'cloth/18',
+    pantsArt:'pants/18', gloves:'#a64960', outfit:'#4b3378', bulk:1.08, scale:1.05 },
+  oracle: { skin:'#902d51', hands:'#902d51', hair:'bald', helmArt:'helm/22', armorArt:'cloth/36',
+    hemArt:'hem/36', pantsArt:'pants/36', gloves:'#84214a', outfit:'#206688',
+    weapon:'cleaver', weaponArt:'weapon/15-0', bladeRest:[-.49,.515,.45,0,3.06,.46,.41] },
+  fence: { skin:'#a57562', hands:'#a57562', hair:'bald', implant:'none', helmArt:'helm/51',
+    armorArt:'cloth/51', hemArt:'hem/51', pantsArt:'pants/51', gloves:'#553f36', outfit:'#438d56',
+    weapon:'colossus', weaponArt:'weapon/20-0', bladeRest:[-.70,.53,.29,0,2.38,.46,-.42] },
 };
 
 // NPCs and enemies are built once per spawn, so their layers must be ready up front.
 export const characterModels = (specs) => [...new Set(['body/citizen', ...specs
-  .flatMap((s) => [s.body, s.armorArt, s.helmArt, s.weaponArt]).filter(Boolean)])];
+  .flatMap((s) => [s.body, s.armorArt, s.hemArt, s.pantsArt, s.helmArt, s.weaponArt]).filter(Boolean)])];

@@ -16,6 +16,7 @@ var CONFIG = {
 
   // Base movement / body
   PLAYER_SPEED: 155,
+  SPRINT_MULTIPLIER: 1.6,
   PLAYER_RADIUS: 14,
   PLAYER_IFRAMES: 0.45,
 
@@ -78,11 +79,23 @@ var CONFIG = {
   CAM_LERP: 0.14,
 
   // Economy
-  IDENTIFY_COST: 15,
+  // Ascending effect counts drive both the background and the Lore Master's base fee.
+  EFFECT_BANDS: [
+    { min: 1,  name: 'Green',  color: '#188452', fee: 100 },
+    { min: 4,  name: 'Blue',   color: '#246aca', fee: 200 },
+    { min: 7,  name: 'Purple', color: '#9143cf', fee: 600 },
+    { min: 10, name: 'Yellow', color: '#edc632', fee: 2000 },
+  ],
+  IDENTIFY_RATES: { Common: 1, Rare: 2, Epic: 3, Legendary: 5 },
+  // Add this share of the original gear quote per level above 1.
+  GEAR_PRICE_PER_LEVEL: 0.20,
+  // WhiteCoco quotes against the unmodified equipment value, in whole Bytes.
+  GAMBLE: { minFactor: 3, maxFactor: 5, budgetLimit: 200 },
   RECALL_COST: 25, // buy town portal scroll in town / find in dungeon
 
-  // Soft story goal (optional); dungeon continues after
-  QUEST_BOSS_DEPTH: 20,
+  // Each Citizen traces one breach. Ordinary Gatekeepers still guard every fifth floor.
+  TRACE_DEPTH: 30,
+  BREACH_FLOORS: 9,
 
   SAVE_KEY: 'nt_fate_rift_v1',
   // Grid storage (cells)
@@ -126,6 +139,14 @@ var ENEMY_DEFS = {
   uaec_probe: {
     name: 'UAEC Probe', hp: 36, damage: 10, speed: 70, radius: 13,
     xp: 20, bytes: 7, color: '#4482b6', eye: '#cfac6a', aggro: 250, weight: 5, shoot: true,
+  },
+  uaec_guard: {
+    name: 'UAEC Vanguard', hp: 68, damage: 16, speed: 86, radius: 17,
+    xp: 32, bytes: 10, color: '#ff9348', eye: '#ffc160', aggro: 292, elite: true,
+  },
+  uaec_commander: {
+    name: 'UAEC Commander Voss', hp: 1100, damage: 26, speed: 61, radius: 27,
+    xp: 600, bytes: 350, color: '#ff4738', eye: '#ffe794', aggro: 390, boss: true, shoot: true,
   },
 };
 

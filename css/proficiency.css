@@ -1,0 +1,72 @@
+#tooltip .weapon-classes { color: #f5ca88; }
+#tooltip .weapon-bonus { color: #a2e7c9; }
+#ui .weapon-link { background: linear-gradient(95deg,#3a241c,#1c191c); }
+#ui .weapon-link b { color: #ffcf8d; }
+.panel.proficiency { background: #0e111b; }
+.proficiency header { background: linear-gradient(#48301e,#291b13); letter-spacing: 2px; }
+.proficiency .body { display: grid; grid-template-columns: 720px 354px; padding: 6px; }
+.armory { position: relative; width: 720px; height: 618px; isolation: isolate;
+  background: radial-gradient(ellipse closest-side,#302936,#191e2e 58%,#101520 97%,transparent); }
+.armory::before { content: ""; position:absolute; inset: 24px 24px; border-radius:50%;
+  border: 1px solid #554633; box-shadow: inset 0 0 36px #070915; z-index: -1;
+  background: repeating-conic-gradient(#856a47 0deg .24deg,transparent .24deg 2deg);
+  mask: radial-gradient(ellipse closest-side,transparent 96%,#000 96%); }
+.armory button, .skill-hub, .tree-hint { position:absolute; transform:translate(-50%,-50%); }
+#ui .armory .talent { width:39px; height:39px; border-radius:50%; padding:7px;
+  color:var(--ink); background:radial-gradient(#263448,#13131e); border:1.5px solid currentColor;
+  box-shadow:0 0 0 3px #0a0c16,0 0 0 4px #5c503d; }
+#ui .talent.sealed { color: color-mix(in srgb,var(--ink) 55%,#24273b); border-color:#4b4d59; }
+#ui .talent.learned { color:#131720; background:radial-gradient(#fff,var(--ink) 74%); border-color:var(--ink);
+  box-shadow:0 0 0 3px #0c0f19,0 0 14px var(--ink); }
+#ui .talent.ultimate { width:48px; height:48px; padding:9px; border-radius:15px;
+  box-shadow:0 0 0 3px #080b16,0 0 0 4px var(--ink),inset 0 0 16px #ffffff16; }
+#ui .talent.ultimate.learned { box-shadow:0 0 0 2px #15131f,0 0 0 4px #ffdf9c,0 0 22px var(--ink); }
+#ui .talent[aria-pressed=true], #ui .talent:hover, #ui .talent:focus-visible {
+  outline:2px solid #fff1b5; outline-offset:5px; box-shadow:0 0 18px var(--ink); color:var(--ink); }
+#ui .talent.learned:is([aria-pressed=true],:hover,:focus-visible) { color:#0d101d; }
+.talent span { position:absolute; display:flex; gap:2px; left:50%; bottom:-6px; padding:2px;
+  transform:translateX(-50%); border-radius:3px; background:#0d111f; }
+.talent i { width:5px; height:4px; border-radius:1px; background:#444655; }
+.talent .lit { background:var(--ink); }
+#ui .armory .specialty, #ui .armory .discipline {
+  background:#111521; box-shadow:0 0 10px 4px #111521; border:none; color:var(--ink);
+  font-size:15px; letter-spacing:1px; font-weight:bold; white-space:nowrap; }
+#ui .armory .discipline { text-transform:uppercase; font-size:18px; letter-spacing:2px; }
+.armory .discipline b { display:block; font:13px/18px Arial,sans-serif; color:#efe0c7; letter-spacing:0; }
+#ui .armory .specialty:hover, #ui .armory .discipline:hover { color:#fff3d1; }
+.skill-hub { top:50%; left:50%; width:78px; height:78px; border-radius:50%; display:grid; align-content:center;
+  background:radial-gradient(#513627,#211723); color:var(--gold); text-align:center; text-transform:uppercase;
+  font-size:10px; letter-spacing:1px; border:2px solid var(--bronze); box-shadow:0 0 0 3px #110e13,0 0 0 4px #bb9566; }
+.skill-hub b { font-size:30px; line-height:33px; }
+.tree-hint { top:10%; left:50%; color:#ccb694; font-size:14px; white-space:nowrap; }
+.tree-hint.lower { top:90%; }
+.proficiency aside { border-left:1px solid #61503f; padding:7px 10px 4px 18px; display:flex; flex-direction:column; gap:12px; }
+.training, .skill-loadout { padding:16px; border-radius:5px; }
+.training { border-top:2px solid var(--ink); background:linear-gradient(125deg,#252c3b,#1d1e2a); }
+.skill-kicker { color:var(--ink,#e7c48a); font: bold 12px/18px Arial,sans-serif; letter-spacing:1.35px; text-transform:uppercase; }
+.skill-kicker span { float:right; }
+.training h2 { font-size:26px; line-height:35px; margin:2px 0 5px; }
+.skill-effect { min-height:47px; font-size:16px; line-height:20px; }
+.skill-total { color:var(--ink); font:14px/18px Arial,sans-serif; min-height:37px; }
+.skill-gates { display:flex; gap:10px; color:#cebc9b; font:13px/22px Arial,sans-serif; margin-bottom:10px; white-space:nowrap; }
+.skill-gates .missing { color:#ffb58e; font-weight:bold; }
+.skill-gates .met { color:#94e4bb; }
+.skill-actions { display:grid; grid-template-columns:1fr 72px; gap:7px; }
+#ui .skill-actions button { border:1px solid #8f785a; color:var(--gold); background:#181827; border-radius:4px; padding:6px 4px;
+  min-height:39px; font-size:15px; font-weight:bold; }
+#ui .skill-actions .train { background:var(--ink); color:#141823; text-shadow:none; border:1px solid #fff7; }
+#ui .skill-actions button:disabled { background:#171721; color:#b5adb0; border-color:#514e56; cursor:default; }
+#ui .skill-actions button:enabled:hover { filter:brightness(1.24); }
+.skill-scope { text-align:center; margin-top:10px; color:#d6c9bd; font-size:14px; text-decoration:underline dotted #7c746c; text-underline-offset:3px; }
+.skill-loadout { background:linear-gradient(140deg,#201e23,#151923); border:1px solid #564638; flex:1; }
+.in-hand { display:flex; align-items:center; gap:12px; margin:9px 0; }
+.in-hand div { flex:none; width:64px; height:64px; padding:4px; background:radial-gradient(#384053,#191925); border:1px solid #745936; border-radius:5px; }
+.in-hand img { width:100%; height:100%; object-fit:contain; image-rendering:pixelated; transform:rotate(38deg); filter:drop-shadow(2px 2px 1px #080711); }
+.in-hand b { display:block; font-size:18px; line-height:20px; }
+.in-hand span { color:#d2c4af; font-size:14px; }
+.trained-stats, .mastered { font:14px/19px Arial,sans-serif; color:#a8dfca; }
+.mastered { color:var(--gold); margin-top:4px; }
+.weapon-readout { display:flex; justify-content:space-between; text-align:center; border-top:1px solid #4c4442;
+  margin-top:10px; padding-top:7px; font:13px/18px Arial,sans-serif; color:#bdb6ab; }
+.weapon-readout b { display:block; font-size:16px; color:var(--parch); }
+.proficiency aside p { font-size:14px; line-height:19px; color:#c5b7a4; }

@@ -1,0 +1,180 @@
+/* Measured inside the game's scaled HUD so the menu can follow the camera. */
+#title {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  color: #f9f9ff;
+  text-shadow: none;
+  background:
+    linear-gradient(0deg, #070319ba, transparent 14%),
+    linear-gradient(93deg, #08061bed, #0d0624c9 31%, #15092259 52%, transparent 71%);
+}
+
+#title .title-stack {
+  position: absolute;
+  top: 49%;
+  left: 26%;
+  transform: translate(-50%, -50%);
+  font: bold min(1.34cqw, 2.2cqh)/1 Arial, sans-serif;
+  text-align: center;
+  width: 32em;
+}
+#title .title-seal {
+  width: 4.5em;
+  margin: 0 auto 1.9em;
+  filter: drop-shadow(0 0 .7em #81f6ff70);
+}
+#title h1 {
+  font-size: 1em;
+  filter: drop-shadow(.09em .1em #ff236a) drop-shadow(-.12em -.07em #09e4ff)
+          drop-shadow(0 .2em .7em #260340);
+}
+#title h2 {
+  display: flex;
+  align-items: center;
+  gap: .95em;
+  margin-top: .8em;
+  color: #62faff;
+  text-shadow: 0 0 .65em #00caff99;
+  font: bold 1.16em/1.1 "Trebuchet MS", Arial, sans-serif;
+  letter-spacing: .48em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+#title h2::before, #title h2::after {
+  content: "";
+  flex: 1;
+  height: .12em;
+  background: currentColor;
+  box-shadow: 0 0 .6em #00caff;
+}
+#title h2::after { margin-left: -.48em; }
+
+#title nav {
+  display: flex;
+  flex-direction: column;
+  gap: .8em;
+  margin: 5.5em auto 0;
+  width: 18.5em;
+}
+#title button {
+  pointer-events: auto;
+  border: 0;
+  font: bold 1em/1.12 Arial, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .15em;
+  cursor: pointer;
+}
+#title nav button {
+  --edge: #a899cc;
+  --panel: #100f29ee;
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+  padding: 0 1em;
+  min-height: 3.15em;
+  transition: transform .16s ease;
+}
+#title nav button::before, #title nav button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--edge);
+  clip-path: polygon(.8em 0, 100% 0, 100% calc(100% - .8em), calc(100% - .8em) 100%, 0 100%, 0 .8em);
+}
+#title nav button::after {
+  background: var(--panel);
+  inset: 1.4px;
+}
+#title nav button:first-child {
+  color: #080e24;
+  --edge: #aaffff;
+  --panel: linear-gradient(105deg, #72fff9, #2ce8fa);
+  min-height: 3.5em;
+  filter: drop-shadow(0 0 .65em #0ae8ef52);
+}
+#title nav button small {
+  display: block;
+  font: bold .78em/1.1 Consolas, monospace;
+  text-transform: none;
+  letter-spacing: .04em;
+  margin-top: .27em;
+}
+#title nav button:is(:hover, :focus-visible) {
+  --edge: white;
+  --panel: #402251;
+  transform: translateX(.35em);
+  filter: drop-shadow(0 0 .75em #ff2a9eaa);
+}
+#title nav button:first-child:is(:hover, :focus-visible) {
+  --panel: white;
+  filter: drop-shadow(0 0 .75em #28fbffcc);
+}
+#title [data-act="sound"] {
+  position: absolute;
+  right: 2.4cqw;
+  top: 3.3cqh;
+  display: flex;
+  align-items: center;
+  gap: .78em;
+  padding: .77em 1.15em;
+  background: #0b0b20d9;
+  border-left: 2px solid #67f8ff;
+  font-size: max(13px, min(1cqw, 1.7cqh));
+}
+#title [data-act="sound"] svg { width: 1.32em; height: 1.32em; color: #67f8ff; }
+#title [data-act="sound"]:is(:hover, :focus-visible) { background: #382450; outline: 1px solid #67f8ff; }
+#title [aria-pressed="false"] svg { color: #ff6db2; }
+
+@media (aspect-ratio < 1) {
+  #title {
+    background: linear-gradient(#0a071df5, #0a071d88 23%, transparent 42% 60%, #0b082187 68%, #0a071d 74%);
+  }
+  #title .title-stack {
+    top: 0;
+    left: 0;
+    transform: none;
+    width: 100%;
+    height: 100%;
+  }
+  #title header {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    top: 7%;
+    font-size: min(2.7cqw, 1.88cqh);
+    width: 32em;
+  }
+  #title nav {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 5%;
+    margin: 0;
+    font-size: min(4cqw, 1.96cqh);
+  }
+  #title [data-act="sound"] { font-size: min(2.8cqw, 1.52cqh); top: 1.4cqh; }
+  #create {
+    container-type: size;
+    background: linear-gradient(transparent 47%, #100c24 60%);
+  }
+  #create .creator, #create .turner {
+    left: 50%;
+    top: auto;
+    bottom: 4%;
+    transform-origin: bottom center;
+    transform: translateX(-50%);
+  }
+  #create .turner { bottom: 44%; gap: 200px; }
+  @container (min-height: 1310px) and (min-width: 560px) {
+    #create .creator, #create .turner { transform: translateX(-50%) scale(1.2); }
+  }
+  @container (min-height: 1550px) and (min-width: 660px) {
+    #create .creator, #create .turner { transform: translateX(-50%) scale(1.45); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #title nav button { transition: none; }
+}
