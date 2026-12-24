@@ -177,10 +177,10 @@ export function pubFloor(town) {
         for(const x of [1.42,5.97])strip(x,.34,.06,9.22,'#98aecc');
         for(const r of [2,2.14])ring(g,3.79,12.78,r,'#4ddbd4',.073);
       }else if(a.id==='lab'){
-        plate(3.48,4.03,5.89,6.56,c);plate(11,3,4,4.52,'#7ba8ff');
+        plate(2.64,11,4.96,5.66,c);plate(11,3,4,4.52,'#7ba8ff');
         for(let i=0;i<4;i++){
           const y=9+.19*i;
-          trace(g,[[0,y],[13,y],[15.37,y-2.37],[17,y-2.37]],i===1?c:'#568599',.054);
+          trace(g,[[5.12,y],[13,y],[15.37,y-2.37],[17,y-2.37]],i===1?c:'#568599',.054);
         }
       }else if(a.id==='library'){
         for(let j=0;j<h;j+=.57)for(let i=-rand()*3;i<w;i+=3.68){
@@ -342,7 +342,7 @@ export function citizenDisplay() {
   g.fillStyle='#14485e';g.fillRect(12,222,229,81);
   g.fillStyle='#3d306c';g.fillRect(250,222,249,81);
   g.fillStyle='#b1fff2';g.font='bold 35px Arial';g.fillText('STASH',66,276);
-  g.fillStyle='#f8dfff';g.fillText('BREACH',300,276);
+  g.fillStyle='#f8dfff';g.fillText('INTEL',326,276);
   return paintArtwork(panel(g,2.24,1.4),'outer-3685',image=>g.drawImage(image,16,16,186,186),'portraits');
 }
 

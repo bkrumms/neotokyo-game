@@ -391,6 +391,7 @@ export class View {
   _syncNpcs(dt, game) {
     if (game.state !== 'town') return;
     const linked = game.ui?.left === 'enchant';
+    const keyboardYaw = Math.PI / 2 + 2.6; // West wall, angled toward the keyboard.
     this.level.terminal?.update(this.level.t, linked ? game.ui.enchantItem : null, linked ? game.ui.enchantResult : null);
     for (const n of Town.npcs) {
       if(n.offer){
@@ -403,13 +404,13 @@ export class View {
       const vis = this._visual(n, () => {
         const model = new Humanoid(n.look?.spec || NPC_SPECS[n.id]);
         model.root.position.set(n.x / S(), 0, n.y / S());
-        model.root.rotation.y = n.terminal ? 2.6 : n.id === 'angie' ? 0.25 : 0.65;
+        model.root.rotation.y = n.terminal ? keyboardYaw : n.id === 'angie' ? 0.25 : 0.65;
         return { type: 'npc', root: model.root, model };
       });
       const p = game.player;
       const near = Math.hypot(p.x - n.x, p.y - n.y) < 120;
       const working = n.terminal && (!near || linked);
-      const yaw = working ? 2.6 : near ? yawOf(Math.atan2(p.y - n.y, p.x - n.x)) : n.id === 'angie' ? 0.25 : 0.65;
+      const yaw = working ? keyboardYaw : near ? yawOf(Math.atan2(p.y - n.y, p.x - n.x)) : n.id === 'angie' ? 0.25 : 0.65;
       turnToward(vis.root, yaw, dt, 4);
       const pose = working ? 'keyboard' : NPC_SPECS[n.id]?.weapon && !near ? 'shoulder' : null;
       vis.model.update(dt, { pose });
@@ -748,7 +749,7 @@ export class View {
       const s = this.project(anchor.x, anchor.y, height);
       const w = width * ui, h = (title ? 35 : 24) * ui;
       // Leave the monitor and pub sign visible, with the marker over the NPC.
-      const markerOffset = target.terminal || target.id === 'angie' ? w*.39 : 0;
+      const markerOffset = target.terminal ? -w*.39 : target.id === 'angie' ? w*.39 : 0;
       s.x -= markerOffset;
       if (s.front && s.x > -w && s.x < this.w + w && s.y > 0 && s.y < this.h + h) {
         const visible = s.x > w/2 && s.x < this.w-w/2 && s.y > h && s.y < this.h;

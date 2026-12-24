@@ -137,7 +137,8 @@ var Town = {
     for(const [x,y] of [[19,5],[37,5],[38,10],[38,14],[35,11]])add('plant',x,y);
     for(const y of [11,12,13])add('bench',38,y);
 
-    add('terminal',21,12,'enchanter');
+    // Plaza-facing side wall, south of the two-tile bridge entrance.
+    add('terminal',20,16,'enchanter');
     add('chest',25,12);
     for(const x of [20,23,26,30])add('server',x,11);
     for(const x of [27,28,29])add('plinth',x,12);
@@ -169,7 +170,7 @@ var Town = {
         lines: ['These books record every maker’s mark in Neo Tokyo. Show me yours and I’ll tell you what it does.', 'Right-click unknown gear to identify it. I also sell chips for your sockets.'] },
       { id: 'fence', citizen: 4000, name: 'WhiteCoco', title: 'Black Market', tx: 12, ty: 21, shop: 'fence',
         lines: ['The seals stay on until you pay. No names, no receipts.', 'Pick a piece. I’ll crack it open and show you what you got.'] },
-      { id: 'enchanter', citizen: 1, name: 'Thrasher', title: 'Enchanter', tx: 21, ty: 13, service: 'enchant',
+      { id: 'enchanter', citizen: 1, name: 'Thrasher', title: 'Enchanter', tx: 21, ty: 16, service: 'enchant',
         lines: ['See those traces on the screen? That’s the firmware running through your gear.',
           'I can hack it for you. Once I write the patch, there’s no going back.'] },
     ];
@@ -193,8 +194,8 @@ var Town = {
       if (terminal) {
         n.terminal = { x:(terminal.tx + .5)*T, y:(terminal.ty + .5)*T };
         // Stand within reach of the keyboard without blocking the screen.
-        n.x -= .18*T;
-        n.y -= .13*T;
+        n.x -= .13*T;
+        n.y += .18*T;
       }
       solid[n.ty][n.tx] = 1;
     });

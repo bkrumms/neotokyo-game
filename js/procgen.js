@@ -178,7 +178,7 @@ function generateBreach(depth, seed) {
   const props=placeCornerProps(tiles,rooms,rng,enemySpawns.concat(groundLoot));
   return {cols,rows,tiles,rooms,spawn,stairs,exit:stairs,shrine:null,enemySpawns,groundLoot,props,
     seed,depth,isBossFloor:true,isBreach:true,scale:depthScale(depth),
-    biome:{...biomeForDepth(depth),id:'breach',name:'UAEC Infiltration Point'}};
+    biome:{...biomeForDepth(depth),id:'breach',name:'UAEC Garrison'}};
 }
 
 function pickEnemyType(depth, eliteRoom, rng) {

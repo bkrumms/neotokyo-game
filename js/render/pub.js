@@ -828,7 +828,7 @@ export function furnishPub(level,town,rng){
       case 'bench':bench(at.at([0,0,0],-pi/2));break;
 
       case 'plant':prop.plant(at);break;
-      case 'terminal':gearTerminal(level,at,x,z);break;
+      case 'terminal':gearTerminal(level,at.at([0,0,0],pi/2),x,z);break;
       case 'stool':prop.stool(at);break;
       case 'booth':bench(at.at([0,0,0],pi/2));break;
       case 'sofa':bench(at.at([0,0,0],pi));break;
@@ -912,12 +912,12 @@ function gearTerminal(level,p,x,z) {
   }
   for(let j=0;j<4;j++)light(monitor,j===3?orange:glow,.56+j*.083,-.539,.163,.052,.025,.012);
   const housing=monitor.build();
-  housing.position.set(x,2.055,z-.12);
-  housing.rotation.set(-.47,.16,0,'YXZ');
+  housing.position.set(x-.12,2.055,z);
+  housing.rotation.set(-.47,pi/2+.16,0,'YXZ');
   level.terminal=terminalDisplay();
   level.terminal.screen.position.z=.161;
   housing.add(level.terminal.screen);
   level.group.add(housing);
-  level.glow(x,2.12,z+.21,glow,1.97,.14);
-  level.addLight(x,2.16,z+.86,glow,1.12);
+  level.glow(x+.21,2.12,z,glow,1.97,.14);
+  level.addLight(x+.86,2.16,z,glow,1.12);
 }

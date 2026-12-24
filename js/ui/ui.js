@@ -74,7 +74,7 @@ export class UI {
 
         <div id="place"><b id="placename"></b><span id="placesub"></span></div>
         <div id="mapframe" class="frame"><canvas id="minimap" width="172" height="124"></canvas></div>
-        <button id="mission" data-act="toggle:journal" data-tip="Mission journal (J)"><b>UAEC Infiltration <kbd>J</kbd></b><span id="objective"></span><span id="pub-progress"></span></button>
+        <button id="mission" data-act="toggle:journal" data-tip="Mission journal (J)"><b>Stop the UAEC <kbd>J</kbd></b><span id="objective"></span><span id="pub-progress"></span></button>
 
         <div id="target" hidden>
           <div class="tlevel"></div>
@@ -494,18 +494,18 @@ export class UI {
     const {depth, sealed} = Meta.data.campaign;
     const report = this.arg === 'report';
     const message = sealed
-      ? `The UAEC broke through on <b>floor ${depth}</b>. You took down Commander Voss and sealed the breach. The channel’s quiet again.`
-      : `I intercepted a UAEC transmission. They breached Neo Tokyo on <b>floor ${depth}</b>. Commander Voss is there with his troops. Take him out and seal the breach.`;
+      ? `You stopped Commander Voss on <b>floor ${depth}</b>. His troops never reached Neo Tokyo. The channel’s quiet again.`
+      : `UAEC troops are trying to make their way through the Rift to Neo Tokyo. They’ve been spotted on <b>floor ${depth}</b>. Stop Commander Voss before his troops reach the city.`;
     return this.frame('Citizen Terminal', `
       <div class="comms">
         <div class="comms-photo"><img src="assets/portraits/outer-3685.png" alt="Firestorm"></div>
         <div><small>Outer Citizen #3685</small><h3>Firestorm</h3>
-          <p>${report ? message : sealed ? 'Your stash is online. I’ve got the final report on the breach.' : 'Your stash is online. I’ve also got a fix on the UAEC breach.'}</p>
+          <p>${report ? message : sealed ? 'Your stash is online. I’ve got the final report on Voss.' : 'Your stash is online. I’ve also got a report on UAEC movements in the Rift.'}</p>
         </div>
       </div>
       <div class="comms-actions">
         <button data-act="terminal:stash">Store equipment</button>
-        ${report ? '<button data-act="terminal:menu">Back to menu</button>' : '<button data-act="terminal:report">View breach report</button>'}
+        ${report ? '<button data-act="terminal:menu">Back to menu</button>' : '<button data-act="terminal:report">View UAEC report</button>'}
       </div>`, 'close', 'citizen-terminal');
   }
 
@@ -563,13 +563,13 @@ export class UI {
       ${this.pubJournal()}
       <div class="dispatch">
         <img src="assets/portraits/citizen-3825.png" alt="">
-        <h3>UAEC Infiltration</h3><small>The Whisperer · Angie’s Pub</small>
+        <h3>Stop the UAEC</h3><small>The Whisperer · Angie’s Pub</small>
         <p>${mission.sealed ? '“Voss is dead. The last UAEC convoy just vanished from the grid. Neo Tokyo is safe. The next round is on me.”'
-          : '“I heard a UAEC squad checking in on a dead Citizen’s channel. They’re coming through the Rift. Find where they’re getting in and take out their commander.”'}</p>
+          : '“I heard a UAEC squad checking in on a dead Citizen’s channel. They’re trying to reach Neo Tokyo through the Rift. Find their garrison and take out their commander.”'}</p>
       </div>
       <ol class="mission-steps">
-        <li class="${traced?'done':''}">${mission.reported ? 'Read Firestorm’s breach report' : 'Trace the signal on floor '+CONFIG.TRACE_DEPTH+(traced?'':' or ask Firestorm at the Rift Lab terminal')}</li>
-        <li class="${mission.found?'done':''}">Find the infiltration point${traced?' · Floor '+mission.depth:' below floor '+CONFIG.TRACE_DEPTH}</li>
+        <li class="${traced?'done':''}">${mission.reported ? 'Read Firestorm’s UAEC report' : 'Trace the signal on floor '+CONFIG.TRACE_DEPTH+(traced?'':' or ask Firestorm at the Rift Lab terminal')}</li>
+        <li class="${mission.found?'done':''}">Find the UAEC garrison${traced?' · Floor '+mission.depth:' below floor '+CONFIG.TRACE_DEPTH}</li>
         <li class="${mission.sealed?'done':''}">Defeat UAEC Commander Voss</li>
       </ol>
       ${mission.sealed ? (this.game.canRetire ? '<button class="plate retire" data-act="retire">Retire &amp; Create a Citizen</button>'
@@ -579,7 +579,7 @@ export class UI {
       <h3>Equipment drops <small>${this.game.state==='run'?'Current':'Deepest'} floor ${depth}</small></h3>
       <table class="loot-odds"><thead><tr><th>Floor</th>${Rarity.tiers.map(tier=>`<th style="color:${Rarity.colors[tier]}">${tier}</th>`).join('')}</tr></thead><tbody>${odds}</tbody></table>
       <p class="story">Epic gear rolls at least two modifiers, Legendary three. Unidentified gear in these tiers can roll up to ten. Each roll has a ${Circuit.negativeChance*100}% chance to be a penalty.</p>
-      ${d.retired.length ? '<h3>Retired Citizens</h3>'+d.retired.map(c=>`<p class="story">${esc(c.name)} · Level ${c.level} · Sealed floor ${c.depth} in ${c.dives} dives</p>`).join('') : ''}`, 'closeleft', 'journal');
+      ${d.retired.length ? '<h3>Retired Citizens</h3>'+d.retired.map(c=>`<p class="story">${esc(c.name)} · Level ${c.level} · Stopped Voss on floor ${c.depth} in ${c.dives} dives</p>`).join('') : ''}`, 'closeleft', 'journal');
   }
 
   w_vendor() {
@@ -595,10 +595,10 @@ export class UI {
     if(n.offer)return this.visitorDialog(n);
     const report = n.id==='angie' && this.game.canRetire;
     const lines = n.id !== 'angie' ? n.lines : report
-      ? ['The breach is sealed. You’ve earned a little peace.', 'Ready to retire, or are you heading back down?']
+      ? ['You stopped Voss before he reached the city. You’ve earned a little peace.', 'Ready to retire, or are you heading back down?']
       : [Meta.breachKnown
-        ? 'We traced Voss to floor ' + Meta.data.campaign.depth + '. Expect heavy resistance.'
-        : 'The UAEC is coming through the Rift. Ask Firestorm at the Rift Lab terminal, or trace their signal on floor ' + CONFIG.TRACE_DEPTH + '.', 'The Citizens by the booths have work for you. Check your Journal for payment when you get back.'];
+        ? 'Scouts spotted Voss on floor ' + Meta.data.campaign.depth + '. Expect heavy resistance.'
+        : 'UAEC troops are trying to reach the city through the Rift. Ask Firestorm at the Rift Lab terminal, or trace their signal on floor ' + CONFIG.TRACE_DEPTH + '.', 'The Citizens by the booths have work for you. Check your Journal for payment when you get back.'];
     const id = n.citizen && n.name !== 'Citizen #' + n.citizen ? ' · Citizen #' + n.citizen : '';
     return `<div class="panel talk"><img class="face" src="${n.portrait}" alt=""><div class="words">
       <h3>${esc(n.name)} <small>${esc(n.title + id)}</small></h3>${lines.map((l) => `<p>“${esc(l)}”</p>`).join('')}
@@ -644,10 +644,10 @@ export class UI {
   }
 
   w_victory() {
-    return this.frame('The breach is sealed', `
+    return this.frame('Neo Tokyo is safe', `
       <div class="dispatch"><img src="assets/portraits/citizen-3825.png" alt="">
         <h3>Commander Voss has fallen</h3><small>Floor ${this.game.run.depth} · Transmission from The Whisperer</small>
-        <p>“That channel just went silent. Every stolen Citizen ID is offline. You got them out of Neo Tokyo.”</p>
+        <p>“That channel just went silent. Every stolen Citizen ID is offline. You stopped them before they reached Neo Tokyo.”</p>
       </div>
       <p class="story">You can retire in the district or continue into the Rift. Pick up your loot before leaving. Press T for a free return from this floor.</p>
       <div class="menu"><button class="plate" data-act="close">Stay &amp; Collect Loot</button><button class="plate" data-act="extract">Return to the Rift Lab</button></div>`, 'close', 'mid');
@@ -975,9 +975,9 @@ export class UI {
 
     this.text('gold', Meta.data.gold + ' Bytes');
     const mission = Meta.data.campaign;
-    const objective = mission.sealed ? (g.canRetire ? 'Retirement available' : g.freeReturn ? 'Free return · T' : 'Breach sealed')
+    const objective = mission.sealed ? (g.canRetire ? 'Retirement available' : g.freeReturn ? 'Free return · T' : 'UAEC stopped')
       : g.floor?.isBreach ? 'Defeat Commander Voss'
-      : Meta.breachKnown ? 'Breach on floor ' + mission.depth
+      : Meta.breachKnown ? 'UAEC spotted · Floor ' + mission.depth
       : 'Trace signal · Floor ' + CONFIG.TRACE_DEPTH;
     this.text('objective', objective);
     const jobs=Meta.data.quests?.active || [];

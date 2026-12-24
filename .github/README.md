@@ -2,17 +2,17 @@
 
 **[Play in your browser](https://bkrumms.github.io/neotokyo-game/)**
 
-Choose a companion and start in Citizen Plaza. Press **M** to see Citadel Edge. The UAEC is using stolen Citizen IDs to infiltrate Neo Tokyo. Open the Journal with **J** to read The Whisperer’s briefing.
+Choose a companion and start in Citizen Plaza. Press **M** to see Citadel Edge. UAEC troops are trying to reach Neo Tokyo through the Rift using stolen Citizen IDs. Open the Journal with **J** to read The Whisperer’s briefing.
 
-Cross the teal bridge to the **Rift Lab**. Thrasher enchants equipment on the left. The Rift Door stands on the right. In between, look for the **Terminal** beneath the Neo Tokyo city map. Click it or press **E** nearby. **Store equipment** opens your stash and pack. **View breach report** connects you to Firestorm (Outer Citizen #3685), who marks Commander Voss’s floor in your Journal. You can ask him before your first dive.
+Cross the teal bridge to the **Rift Lab**. Thrasher enchants equipment at the side wall beside the bridge. The Rift Door stands on the right. Look for the **Terminal** beneath the Neo Tokyo city map. Click it or press **E** nearby. **Store equipment** opens your stash and pack. **View UAEC report** connects you to Firestorm (Outer Citizen #3685). He tells you where scouts spotted UAEC troops and adds the floor to your Journal. You can ask him before your first dive.
 
 Cross the other bridges to **Angie’s Pub** for supplies, the **Black Market** for WhiteCoco’s mystery gear or the **Citizen Library** for Seize’s appraisal service. Follow Market Street past SpaceLlama’s weapons and Crasher’s **Shibuya Mall**. The street loops back to the lab via the East Overlook.
 
 Three visiting Citizens at Angie’s offer a monster hunt, a named bounty and a recovery quest. Each gives you a floor, a target and a reward. Gold map markers point to bounty targets and lost cartridges. The visitors change after each dive, and your accepted quests stay with you. Back in town, press **J** to collect Bytes and XP.
 
-If you skip the report, the signal reveals the breach when you reach floor 30. Each character’s target stays on the same floor between 31 and 39 across dives. Follow the floor markings through the UAEC garrison and defeat Commander Voss. His targeting beam locks before he fires, so move sideways when it appears.
+If you skip the report, you can trace the UAEC signal on floor 30. Each character’s target stays on the same floor between 31 and 39 across dives. Follow the floor markings through the UAEC garrison and defeat Commander Voss before his troops reach the city. His targeting beam locks before he fires, so move sideways when it appears.
 
-Collect your loot and press **T** for a free return from the cleared breach, or keep descending. Retirement is optional. In the district, use the Journal or speak to The Whisperer at Angie’s Pub to create a successor. Confirming retirement records your victory in the Journal and starts a fresh level 1 Citizen with starter gear, 50 Bytes and an empty stash.
+Collect your loot and press **T** for a free return from the cleared garrison, or keep descending. Retirement is optional. In the district, use the Journal or speak to The Whisperer at Angie’s Pub to create a successor. Confirming retirement records your victory in the Journal and starts a fresh level 1 Citizen with starter gear, 50 Bytes and an empty stash.
 
 [![The Speakeasy Underbelly in the Rift](https://raw.githubusercontent.com/bkrumms/neotokyo-game/main/.github/rift.png)](https://bkrumms.github.io/neotokyo-game/)
 

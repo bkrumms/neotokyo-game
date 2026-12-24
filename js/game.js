@@ -321,11 +321,11 @@ export class Game {
     if (this.ui) this.ui.onState();
     if (floor.isBreach) {
       AudioFX.boss();
-      this.ui?.announce('UAEC Infiltration Point', 'Break through the garrison and kill Commander Voss');
+      this.ui?.announce('UAEC Garrison · Floor ' + depth, 'Stop Commander Voss before his troops reach Neo Tokyo');
     } else if (floor.isBossFloor) {
       AudioFX.boss();
       const traced = depth === CONFIG.TRACE_DEPTH && !Meta.data.campaign.sealed;
-      this.ui?.announce('Level ' + depth, traced ? 'Signal traced · UAEC breach on floor ' + Meta.data.campaign.depth : 'A Gatekeeper guards the way down');
+      this.ui?.announce('Level ' + depth, traced ? 'UAEC troops spotted on floor ' + Meta.data.campaign.depth : 'A Gatekeeper guards the way down');
     } else if (this.ui) {
       this.ui.announce('Level ' + depth, floor.biome.name);
       if (marked) this.toast(marked.mark.name + ' spotted · ' + marked.mark.reward);
