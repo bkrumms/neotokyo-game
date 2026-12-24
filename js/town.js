@@ -296,7 +296,8 @@ var Town = {
         const looks = lookList(baseId) || [];
         const choices = looks.filter(({art}) => {
           const tier = Rarity.info({baseId, art});
-          if (shop === 'arms' && tier.name === 'Legendary') return false;
+          // Both equipment dealers cap at Epic. WhiteCoco rolls separately.
+          if (tier.name === 'Legendary') return false;
           if (entry.commonUntil && tier.name === 'Common' && level > entry.commonUntil) return false;
           return tier.minDepth <= level;
         });
