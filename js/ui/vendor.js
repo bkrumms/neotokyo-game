@@ -13,11 +13,13 @@ function nameFor(offer) {
 
 // CSS grid places each offer independently of the draggable pack. An empty
 // slot stays put after purchase so a second click can't buy a different item.
-function offerTile(offer) {
+const sold = offer => offer.sold || Meta.data.soldStock.includes(offer.key);
+
+function offerTile(offer, balance) {
   const {gear, tag, price, shop, index} = offer;
   const size = gear && tag !== 'CHIP' ? Bag.size(gear) : {w:2, h:2};
   const cells = `grid-column:span ${size.w};grid-row:span ${size.h}`;
-  if (Meta.data.soldStock.includes(offer.key)) return `<span style="${cells}" aria-hidden="true"></span>`;
+  if (sold(offer)) return `<span style="${cells}" aria-hidden="true"></span>`;
 
   const mystery = tag === 'GAMBLE';
   const visible = gear && !mystery;
@@ -27,26 +29,27 @@ function offerTile(offer) {
   const rarity = visible ? `data-rarity="${Rarity.of(gear)}"` : '';
   const effects = count ? `, ${count} effect${count === 1 ? '' : 's'}` : '';
   const label = nameFor(offer).replaceAll('&','&amp;').replaceAll('"','&quot;') + effects;
-  return `<button class="item stock-item${mystery?' mystery':''}${price>Meta.data.gold?' poor':''}${size.h===1?' tiny':''}"
+  return `<button class="item stock-item${mystery?' mystery':''}${price>balance?' poor':''}${size.h===1?' tiny':''}"
     style="${cells};${tint}" data-where="shop" data-offer="${index}" ${rarity} data-act="buy:${shop}:${index}"
     aria-label="${label}, ${fmt(price)} Bytes">
     ${itemImg(gear || offer.icon)}${visible ? socketPips(gear) : ''}${badge ? `<small>${badge}</small>` : ''}
     <em>${price}</em></button>`;
 }
 
-export function shopPanel(shop, offers, level) {
-  const npc = Town.npcs.find(n => n.shop === shop);
+export function shopPanel(npc, offers, level, balance) {
+  const shop = npc.shop;
   const limited = offers.some(o=>o.tag === 'GEAR' || o.tag === 'GAMBLE');
-  const left = offers.filter(o=>!Meta.data.soldStock.includes(o.key)).length;
+  const left = offers.filter(o=>!sold(o)).length;
   const heading = limited ? `Level ${level} stock` : shop === 'oracle' ? 'Chips & identification' : 'Supplies';
-  const info = limited ? 'Fresh stock after each dive.' : shop === 'oracle' ? 'Drag a chip onto gear to install it.' : 'Potions, tonics and Town Scrolls.';
-  const grid = offers.map(offerTile).join('');
+  const info = shop === 'ktrap' ? 'Weapons only. Balance includes carried Bytes.' :
+    limited ? 'Fresh stock after each dive.' : shop === 'oracle' ? 'Drag a chip onto gear to install it.' : 'Potions, tonics and Town Scrolls.';
+  const grid = offers.map(o=>offerTile(o,balance)).join('');
   const cols = CONFIG.BAG_COLS;
   return `<div class="shop-intro"><img src="${npc.portrait}" alt="">
     <div><b>${heading}</b><span>${info}</span></div></div>
     <div class="stock-caption"><span>${left ? 'Available · '+left : 'Sold out'}</span><span>Prices in Bytes</span></div>
     <div class="bag stock-grid" style="width:${CELL*cols}px;grid-template-columns:repeat(${cols},${CELL}px);grid-auto-rows:${CELL}px">${grid}</div>
-    <div class="foot"><span class="gold">${fmt(Meta.data.gold)} Bytes</span><span>${left ? 'Click to buy' : 'Return after a dive'}</span></div>
+    <div class="foot"><span class="gold">${fmt(balance)} Bytes</span><span>${left ? 'Click to buy' : shop === 'ktrap' ? 'Still buying weapons' : 'Return after a dive'}</span></div>
     ${shop === 'fence' ? '<p class="story">Buy a gray item to reveal its rarity, buffs and penalties. The price includes identification.</p>' : limited ? effectGuide() : ''}`;
 }
 

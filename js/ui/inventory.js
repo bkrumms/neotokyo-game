@@ -263,7 +263,7 @@ export class Inventory {
         <button class="circuit-link" data-act="toggle:bonuses" data-tip="Item backgrounds count buffs and penalties. Green 1–3 · Blue 4–6 · Purple 7–9 · Yellow 10+">Gear bonuses <b>G</b></button>
         <button class="circuit-link" data-act="toggle:sockets" data-tip="Install and eject chips. You can also drag a chip onto identified gear.">Chip sockets <b>▣</b></button>
       </div>
-      <div class="foot"><span class="gold">${Meta.data.gold.toLocaleString('en-US')} Bytes</span><span>Space ${Bag.used(p.inventory)} / ${CONFIG.BAG_COLS * CONFIG.BAG_ROWS}</span></div>
+      <div class="foot"><span class="gold">${g.availableBytes.toLocaleString('en-US')} Bytes</span><span>Space ${Bag.used(p.inventory)} / ${CONFIG.BAG_COLS * CONFIG.BAG_ROWS}</span></div>
       <p class="hint">${hint}</p>`, 'closeright');
   }
 

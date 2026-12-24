@@ -22,6 +22,7 @@ export function chipTip(chip, where, price, ui) {
   const shop = where === 'shop', vendor = ui.left === 'vendor';
   const hint = shop ? (price > Meta.data.gold ? 'Not enough Bytes' : 'Click to buy')
     : where === 'ground' ? 'Click to pick up' : where === 'stash' ? 'Right-click to take'
+      : ui.game.tradingInRift ? 'Ktrap only buys weapons'
       : vendor ? 'Right-click to sell' : 'Open Sockets to install or eject';
   return `<h4 style="color:${color(chip)}">${esc(chip.name)}</h4>
     <small>${Rarity.of(chip)} · Removable chip · 1 × 1</small>

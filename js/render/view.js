@@ -389,14 +389,15 @@ export class View {
   }
 
   _syncNpcs(dt, game) {
-    if (game.state !== 'town') return;
+    const trader = game.state === 'run' && game.floor.merchant;
+    if (game.state !== 'town' && !trader) return;
     const linked = game.ui?.left === 'enchant';
     const keyboardYaw = Math.PI / 2 + 2.6; // West wall, angled toward the keyboard.
     this.level.terminal?.update(this.level.t, linked ? game.ui.enchantItem : null, linked ? game.ui.enchantResult : null);
-    for (const n of Town.npcs) {
-      if(n.offer){
+    for (const n of trader ? [trader] : Town.npcs) {
+      if(n.guestIndex != null){
         if(n.look?.index!==n.guestIndex){
-          const look=n.look={index:n.guestIndex,spec:visitorSpec(n.guestIndex)};
+          const look=n.look={index:n.guestIndex,spec:visitorSpec(n.guestIndex,!!trader)};
           loadModels(characterModels([look.spec]),false).then(()=>{look.ready=true});
         }
         if(!n.look.ready)continue;
@@ -405,10 +406,25 @@ export class View {
         const model = new Humanoid(n.look?.spec || NPC_SPECS[n.id]);
         model.root.position.set(n.x / S(), 0, n.y / S());
         model.root.rotation.y = n.terminal ? keyboardYaw : n.id === 'angie' ? 0.25 : 0.65;
+        if (trader) {
+          const beacon = new THREE.Mesh(new THREE.RingGeometry(.56,.6,32),
+            new THREE.MeshBasicMaterial({color:'#ffcf68',transparent:true,opacity:.85}));
+          beacon.rotation.x = -Math.PI/2;
+          beacon.position.y = .044;
+          model.root.add(beacon);
+        }
         return { type: 'npc', root: model.root, model };
       });
       const p = game.player;
       const near = Math.hypot(p.x - n.x, p.y - n.y) < 120;
+      if (trader) {
+        const dx = n.x / S() - vis.root.position.x;
+        vis.root.position.x = n.x / S();
+        const face = near ? Math.atan2(p.y-n.y,p.x-n.x) : n.goal>n.x ? 0 : Math.PI;
+        turnToward(vis.root,yawOf(face),dt,7);
+        vis.model.update(dt,{moving:Math.abs(dx)>.00001,distance:Math.abs(dx)});
+        continue;
+      }
       const working = n.terminal && (!near || linked);
       const yaw = working ? keyboardYaw : near ? yawOf(Math.atan2(p.y - n.y, p.x - n.x)) : n.id === 'angie' ? 0.25 : 0.65;
       turnToward(vis.root, yaw, dt, 4);
@@ -717,6 +733,9 @@ export class View {
       if (best) return best;
       const g = this.ground(mx, my);
       const fl = game.floor;
+      const trade = this._merchantTag(game);
+      if (trade && ((Math.abs(mx-trade.x)<=trade.w/2 && Math.abs(my-trade.y)<=trade.h/2) ||
+          this._over(mx,my,trade.hit.x,trade.hit.y,2.8,18)!=null)) return trade.hit;
       if (g && Math.hypot(g.x - fl.stairs.x, g.y - fl.stairs.y) < 38) return { type: 'stairs', x: fl.stairs.x, y: fl.stairs.y };
       if (fl.shrine && this._over(mx, my, fl.shrine.x, fl.shrine.y, 2.2, 20) != null) return { type: 'shrine', x: fl.shrine.x, y: fl.shrine.y };
       return null;
@@ -741,6 +760,18 @@ export class View {
   }
 
   // Use a single projection and footprint for drawing and clicking each sign.
+  _merchantTag(game) {
+    const n = game.floor?.merchant;
+    if (!n?.discovered || !n.look?.ready || game.ui?.mapOpen) return null;
+    const s = this.project(n.x,n.y,2.9);
+    if (!s.front) return null;
+    const ui = Math.max(.82,Math.min(1.38,this.h/760));
+    const near = Math.hypot(game.player.x-n.x,game.player.y-n.y)<=78;
+    return {name:n.name,title:near?'[E] Trade weapons':n.title,
+      x:s.x,y:s.y-18*ui,w:144*ui,h:35*ui,ui,markerOffset:0,
+      hit:{type:'npc',ref:n,x:n.x,y:n.y}};
+  }
+
   _townTags() {
     const ui = Math.max(.82, Math.min(1.38, this.h / 760));
     const tags = [];
@@ -897,6 +928,8 @@ export class View {
           this._label('Town Shrine (' + CONFIG.RECALL_COST + ' B)', s.x, s.y, '#9fd0ff', 13 * ui);
         }
       }
+      const trade = this._merchantTag(game);
+      if (trade && game.state === 'run') this._townLabel(trade, hover);
     }
 
     for (const f of FX.floats) {

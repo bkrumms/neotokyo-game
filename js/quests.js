@@ -20,7 +20,7 @@ export const tally = q => q.kind==='hunt' ? q.progress+' / '+q.goal : done(q)?'C
 function draw(data,old){
   const visit=(old?.visit || 0)+1;
   const rng=mulberry32(data.shopSeed ^ Math.imul(visit,0x971e35a1));
-  const excluded=new Set([3825,2224,2957,3887,4000,1,3685,...(old?.offers||[]).map(o=>o.citizen)]);
+  const excluded=new Set([3825,2224,2957,3887,4000,1,3685,1467,...(old?.offers||[]).map(o=>o.citizen)]);
   const pool=GUESTS.map(row=>row[0]).filter(id=>!excluded.has(id));
   const take=arr=>arr.splice(Math.floor(rng()*arr.length),1)[0];
   const floors=[];

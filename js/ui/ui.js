@@ -586,8 +586,8 @@ export class UI {
 
   w_vendor() {
     const shop = this.arg.shop;
-    this.offers = Town.stock(shop, this.game.player);
-    const panel = shopPanel(shop, this.offers, this.game.player.level);
+    this.offers = this.arg.offers || Town.stock(shop, this.game.player);
+    const panel = shopPanel(this.arg, this.offers, this.arg.level || this.game.player.level, this.game.availableBytes);
     const note = shop === 'oracle' ? '<p class="story">Hover over unidentified gear for a quote. Right-click it to pay and reveal its effects.</p>' : '';
     return this.frame(Town.vendorInfo[shop].title, panel + note, 'closeleft');
   }
@@ -862,13 +862,14 @@ export class UI {
       if (worn && worn.uid !== item.uid) lines.push(`<p class="compare">Wearing: ${esc(describe(worn))}</p>`);
     }
     if (where === 'shop') {
-      const short = price > Meta.data.gold;
+      const short = price > this.game.availableBytes;
       lines.push(`<footer><span class="${short?'bad':''}">${short?'Not enough Bytes':'Click to buy'}</span><span>${price.toLocaleString('en-US')} Bytes</span></footer>`);
       return lines.join('');
     }
     let note = '';
     if (where === 'bag') {
       if (this.left === 'stash') note = 'Right-click to stash';
+      else if (this.game.tradingInRift && item.slot !== 'weapon') note = 'Ktrap only buys weapons';
       else if (this.left === 'vendor') note = item.chips?.length ? 'Eject chips before selling' :
         atOracle && !item.identified ? 'Right-click to identify' : `Right-click to sell for ${Town.sellValue(item)} B`;
       else if (item.identified) note = p.equipBlocker(item) || 'Right-click to wear';
@@ -975,7 +976,7 @@ export class UI {
       this.el('crosstext').textContent = v;
     });
 
-    this.text('gold', Meta.data.gold + ' Bytes');
+    this.text('gold', Math.min(Meta.data.gold, g.availableBytes) + ' Bytes');
     const mission = Meta.data.campaign;
     const objective = mission.sealed ? (g.canRetire ? 'Retirement available' : g.freeReturn ? 'Free return · T' : 'UAEC stopped')
       : g.floor?.isBreach ? 'Defeat Commander Voss'
@@ -991,7 +992,7 @@ export class UI {
       :next?'Next quest · Floor '+next.floor:ready?'Return for rewards':jobs.length?'Revisit next dive':'';
     this.text('pub-progress',hint);
     this.set('sealed', mission.sealed, (done) => this.el('mission').classList.toggle('done', done));
-    this.text('carried', g.state === 'run' && g.run.bytes ? '+' + g.run.bytes + ' carried' : '');
+    this.text('carried', g.state === 'run' && g.run.bytes > 0 ? '+' + g.run.bytes + ' carried' : '');
     if (g.state === 'town') {
       const area = Town.areaAt(g.player.x/CONFIG.TILE,g.player.y/CONFIG.TILE);
       this.text('placename', area?.name || 'Skywalk');

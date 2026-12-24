@@ -88,6 +88,7 @@ var Town = {
   vendorInfo: {
     angie: { title: 'The Whisperer · Bar', hint: 'Right-click or drag an item over to sell it.' },
     arms: { title: 'SpaceLlama · Weapons', hint: 'Right-click or drag an item over to sell it.' },
+    ktrap: { title: 'Ktrap · Weapons', hint: 'Right-click a weapon in your pack or drag it over to sell.' },
     armor: { title: 'Shibuya Mall · Crasher', hint: 'Right-click or drag an item over to sell it.' },
     oracle: { title: 'Seize · Lore Master', hint: 'Right-click unknown gear to identify it. Known gear will sell.' },
     fence: { title: 'WhiteCoco · Black Market', hint: 'Buy a gray item to reveal it. Right-click your gear to sell.' },
@@ -279,16 +280,18 @@ var Town = {
 
   // Stable per character and dive. Reopening, reloading or changing equipment
   // must not change a price or let the player reroll a hidden offer.
-  stock: function (shop, player) {
+  stock: function (shop, player, floorSeed) {
     const level = Math.max(1, player.level || 1);
     const seed = Meta.data.shopSeed ^ Math.imul(Meta.data.dives || 0, 0x9e3779b1);
-    const rng = mulberry32(seed ^ {arms: 17, armor: 31, fence: 53, oracle: 71}[shop]);
+    const travelling = shop === 'ktrap';
+    const catalog = travelling ? this.catalogs.arms : this.catalogs[shop];
+    const rng = mulberry32(seed ^ (travelling ? floorSeed ^ 1467 : {arms: 17, armor: 31, fence: 53, oracle: 71}[shop]));
     // Keep the price draws independent of loot, including duplicate retries.
     const market = mulberry32(seed ^ 0x564558);
     const vendor = { totalLck: 0, mods: {quality: 0} };
     let offers = [];
     const seen = new Set();
-    for (const [index, entry] of this.catalogs[shop].entries()) {
+    for (const [index, entry] of catalog.entries()) {
       const key = `${shop}:${index}`;
       const offer = { ...entry, shop, index, key, batch: `${seed}:${level}` };
       if (entry.tag === 'GEAR') {
@@ -296,7 +299,7 @@ var Town = {
         const looks = lookList(baseId) || [];
         const choices = looks.filter(({art}) => {
           const tier = Rarity.info({baseId, art});
-          // Both equipment dealers cap at Epic. WhiteCoco rolls separately.
+          // Equipment dealers cap at Epic. WhiteCoco rolls separately.
           if (tier.name === 'Legendary') return false;
           if (entry.commonUntil && tier.name === 'Common' && level > entry.commonUntil) return false;
           return tier.minDepth <= level;
@@ -341,7 +344,7 @@ var Town = {
     }
     // Reserve one of SpaceLlama's six slots for a second roll on half of restocks.
     const repeatWeapon = shop === 'arms' && rng() >= 0.5;
-    const limit = { arms: repeatWeapon ? 5 : 6, armor: 10 }[shop];
+    const limit = { arms: repeatWeapon ? 5 : 6, armor: 10, ktrap: 4 }[shop];
     if (limit && offers.length > limit) {
       offers.sort((a,b) => b.priority - a.priority);
       // Keep at least one of each available weapon family or armour slot.

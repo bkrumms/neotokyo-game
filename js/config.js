@@ -96,6 +96,7 @@ var CONFIG = {
   // Each Citizen traces one breach. Ordinary Gatekeepers still guard every fifth floor.
   TRACE_DEPTH: 30,
   BREACH_FLOORS: 9,
+  MERCHANT_CHANCE: 0.25, // Per ordinary floor, independent of loot rolls
 
   SAVE_KEY: 'nt_fate_rift_v1',
   // Grid storage (cells)

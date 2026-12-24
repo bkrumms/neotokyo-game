@@ -51,6 +51,26 @@ export class Minimap {
     }
     for(const u of game.pickups)if(u.questId&&!u.dead)dot(u.x,u.y,'#ffd865',.86);
     if (game.pet) dot(game.pet.x, game.pet.y, '#7dff9a', 0.45);
+    const trader=floor.merchant;
+    if (trader?.discovered) {
+      const x=trader.x/T,y=trader.y/T;
+      g.save();
+      g.translate(x,y);
+      g.fillStyle='#ffd587';
+      g.strokeStyle='#392233';
+      g.lineWidth=.28;
+      g.fillRect(-.96,-.96,1.92,1.92);
+      g.strokeRect(-.96,-.96,1.92,1.92);
+      if (!solidBack) {
+        g.rotate(-Math.PI/4);
+        g.font='bold 2.1px "Segoe UI",sans-serif';
+        g.textAlign='center';
+        g.lineWidth=.65;
+        g.strokeText(trader.name,0,-1.8);
+        g.fillText(trader.name,0,-1.8);
+      }
+      g.restore();
+    }
     dot(p.x, p.y, '#ffffff', 0.75);
   }
 

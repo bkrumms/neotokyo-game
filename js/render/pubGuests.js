@@ -26,12 +26,11 @@ function guest(index){
   return {index,id,spec};
 }
 
-// The same portrait and equipment IDs as the displays, with a full lower
-// outfit and empty hands so patrons can stand beside a table in the pub.
-export function visitorSpec(index){
-  const {skin,hands,gloves,armorArt,helmArt}=guest(index).spec;
+// Full outfits for Citizens on foot. Pub patrons leave their weapons behind.
+export function visitorSpec(index,armed=false){
+  const {skin,hands,gloves,armorArt,helmArt,weapon,weaponArt}=guest(index).spec;
   const hem=armorArt.replace('cloth/','hem/'), pants=armorArt.replace('cloth/','pants/');
-  return {skin,hands,gloves,armorArt,helmArt,hemArt:MODEL_LIST.includes(hem)?hem:null,
+  return {skin,hands,gloves,armorArt,helmArt,...(armed?{weapon,weaponArt}:{}),hemArt:MODEL_LIST.includes(hem)?hem:null,
     pantsArt:MODEL_LIST.includes(pants)?pants:'pants/16'};
 }
 

@@ -7,6 +7,7 @@ import { Controller } from './control.js';
 import { seatVisitors, spawnQuests, questKill, collectQuest, done } from './quests.js';
 import { buildDungeon, buildTown, buildTitle } from './render/world.js';
 import { RiftIntro } from './render/intro.js';
+import { wanderingMerchant, moveMerchant } from './merchant.js';
 
 export const STATE = { TITLE: 'title', CREATE: 'create', INTRO: 'intro', TOWN: 'town', RUN: 'run', DEATH: 'death' };
 
@@ -32,6 +33,17 @@ export class Game {
 
   get moveMarker() { return this.control.marker; }
   get target() { return this.control.target; }
+
+  // During a dive, run.bytes is the net change to the town balance. Spending
+  // beyond carried loot must roll back with the pack if the dive is abandoned.
+  get availableBytes() {
+    return Meta.data.gold + (this.state === STATE.RUN ? this.run.bytes : 0);
+  }
+
+  get tradingInRift() {
+    const n = this.floor?.merchant;
+    return this.state === STATE.RUN && !!n && this.ui?.left === 'vendor' && this.ui.arg === n;
+  }
 
   /** The character the 3D view should be showing right now. */
   showcase() {
@@ -239,9 +251,9 @@ export class Game {
     }
     const returning = this.state === STATE.RUN || this.state === STATE.DEATH;
     seatVisitors(returning);
-    const deposit = depositBytes && this.run.bytes > 0 ? this.run.bytes : 0;
+    const deposit = depositBytes ? this.run.bytes : 0;
     if (deposit) {
-      Meta.addGold(deposit);
+      Meta.data.gold += deposit;
       this.run.bytes = 0;
     }
     const p = this.player;
@@ -268,7 +280,7 @@ export class Game {
     AudioFX.ui();
     if (this.ui) {
       this.ui.onState();
-      if (deposit) this.toast('Deposited ' + deposit + ' Bytes');
+      if (deposit > 0) this.toast('Deposited ' + deposit + ' Bytes');
       if (returning) this.toast(Meta.data.quests.active.some(done)
         ? 'Quest rewards ready · Open the Journal (J)' : 'New Citizens at Angie’s · Quests available');
       if (this.returnedPoints) {
@@ -307,6 +319,7 @@ export class Game {
     const p = this.player;
     this.clearEntities();
     this.floor = floor;
+    floor.merchant = wanderingMerchant(floor);
     this.sealWarned = false;
     this.waitForStairExit = false;
     this.run.depth = depth;
@@ -372,6 +385,11 @@ export class Game {
         if ((x - px) * (x - px) + (y - py) * (y - py) <= R * R) this.explored[y * f.cols + x] = 1;
       }
     }
+    const n = f.merchant;
+    if (n && !n.discovered && this.explored[Math.floor(n.y/T)*f.cols+Math.floor(n.x/T)]) {
+      n.discovered = true;
+      this.toast('Ktrap · Weapon trader marked on your map');
+    }
   }
 
   // ── Actions (mouse, hotkeys and UI buttons all come through here) ──────────
@@ -381,7 +399,20 @@ export class Game {
       if (target.type === 'npc') this.ui.openDialog(target.ref);
       else if (target.type === 'chest') this.ui.open('terminal', 'menu');
       else if (target.type === 'portal') this.startDive();
-    } else if (this.state === STATE.RUN && target.type === 'shrine') this.shrineRecall();
+    } else if (this.state === STATE.RUN) {
+      const n = this.floor.merchant;
+      if (target.type === 'shrine') this.shrineRecall();
+      else if (target.type === 'npc' && n && target.ref === n &&
+          Math.hypot(n.x-this.player.x,n.y-this.player.y) <= 78 &&
+          Path.lineClear(floorGrid(this.floor),this.player.x,this.player.y,n.x,n.y,2)) {
+        this.control.reset();
+        if (!n.offers) {
+          n.level = this.player.level;
+          n.offers = Town.stock(n.shop, this.player, this.floor.seed);
+        }
+        this.ui.openDialog(n);
+      }
+    }
   }
 
   interactNearest() {
@@ -397,7 +428,11 @@ export class Game {
       if (npc) this.interact({ type: 'npc', ref: npc });
       else if (near(Town.chest, 74)) this.interact({ type: 'chest' });
       else if (near(Town.portal, 70)) this.interact({ type: 'portal' });
-    } else if (this.state === STATE.RUN && this.floor.shrine && near(this.floor.shrine, 60)) this.shrineRecall();
+    } else if (this.state === STATE.RUN) {
+      const { merchant, shrine } = this.floor;
+      if (merchant && near(merchant, 78)) this.interact({ type: 'npc', ref: merchant });
+      else if (shrine && near(shrine, 60)) this.shrineRecall();
+    }
   }
 
   useSlot(n) {
@@ -434,11 +469,11 @@ export class Game {
 
   shrineRecall() {
     const cost = CONFIG.RECALL_COST;
-    if (this.run.bytes >= cost) this.run.bytes -= cost;
-    else if (!Meta.spendGold(cost)) {
+    if (this.availableBytes < cost) {
       this.toast('The shrine wants ' + cost + ' Bytes');
       return false;
     }
+    this.run.bytes -= cost;
     this.goTown(true);
     this.toast('Shrine recall');
     return true;
@@ -539,9 +574,14 @@ export class Game {
 
   sell(item) {
     if (item?.chips?.length) return this.toast('Eject the chips in Sockets before selling');
-    if (this.state !== STATE.TOWN || !this.detach(item)) return;
+    if (this.tradingInRift) {
+      if (item?.slot !== 'weapon') return this.toast('Ktrap only buys weapons');
+      if (this.whereIs(item) !== 'bag') return this.toast('Put the weapon in your pack first');
+    } else if (this.state !== STATE.TOWN) return;
+    if (!this.detach(item)) return;
     const value = Town.sellValue(item);
-    Meta.addGold(value);
+    if (this.tradingInRift) this.run.bytes += value;
+    else Meta.addGold(value);
     AudioFX.pickup();
     this.toast('Sold for ' + value + ' Bytes');
     this.persist();
@@ -624,8 +664,18 @@ export class Game {
   }
 
   buy(entry) {
-    if (this.state !== STATE.TOWN) return;
-    const res = Town.buy(entry, this.player);
+    let res;
+    if (this.tradingInRift) {
+      if (!this.floor.merchant.offers.includes(entry) || entry.sold) res = {ok:false, msg:'Out of stock'};
+      else if (this.availableBytes < entry.price) res = {ok:false, msg:'Not enough Bytes'};
+      else if (!this.player.addToInventory(entry.gear)) res = {ok:false, msg:'No room in your pack for that'};
+      else {
+        entry.sold = true;
+        this.run.bytes -= entry.price;
+        res = {ok:true, item:entry.gear, msg:'Bought '+entry.gear.name};
+      }
+    } else if (this.state === STATE.TOWN) res = Town.buy(entry, this.player);
+    else return;
     this.toast(res.msg);
     if (res.ok) AudioFX.pickup();
     return res;
@@ -702,7 +752,8 @@ export class Game {
     const floor = this.floor;
     const grid = floorGrid(floor);
     const intent = this.control.update(dt, this, grid);
-    if (this.state !== STATE.RUN || this.floor !== floor) return;
+    if (this.state !== STATE.RUN || this.floor !== floor || this.ui?.blocking()) return;
+    if (floor.merchant) moveMerchant(floor.merchant, dt, p, this.control.cmd?.hover?.ref === floor.merchant);
 
     p.update(dt, intent, floor, this.spawnProjectile, this.enemies);
     this.pet.update(dt, grid, p, this.enemies);
@@ -738,7 +789,7 @@ export class Game {
     }
     if (p.dead) {
       p.inventory = []; // the dive bag is lost
-      Meta.addGold(this.run.bytes);
+      Meta.data.gold += this.run.bytes;
       this.run.bytes = 0;
       Meta.saveCharacter(p);
       Meta.data.kills += this.run.kills;

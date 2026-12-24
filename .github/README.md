@@ -12,6 +12,8 @@ Cross the other bridges to **Angie’s Pub** for supplies, the **Black Market** 
 
 Three visiting Citizens at Angie’s offer a monster hunt, a named bounty and a recovery quest. Each gives you a floor, a target and a reward. Gold map markers point to bounty targets and lost cartridges. The visitors change after each dive, and your accepted quests stay with you. Back in town, press **J** to collect Bytes and XP.
 
+Look for **Ktrap (Citizen #1467)** on ordinary Rift floors. A gold diamond marks him once you discover him. Click him or press **E** nearby and choose **Trade**. You can spend carried and banked Bytes to buy weapons. Right-click a weapon in your pack or drag it into his shop to sell it. Ktrap brings fresh stock each time you find him on a new floor.
+
 Each character’s target stays on the same floor between 31 and 39 across dives. Older Citizens without a report can also trace the UAEC signal on floor 30. Follow the floor markings through the UAEC garrison and defeat Commander Voss before his troops reach the city. His targeting beam locks before he fires, so move sideways when it appears.
 
 Collect your loot and press **T** for a free return from the cleared garrison, or keep descending. Retirement is optional. In the district, use the Journal or speak to The Whisperer at Angie’s Pub to create a successor. Confirming retirement records your victory in the Journal and starts a fresh level 1 Citizen with starter gear, 50 Bytes and an empty stash.
