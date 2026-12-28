@@ -35,7 +35,8 @@ var Rarity = (function () {
   // Pants share their original Apparel trait. The Metraidish set had no
   // sampled Citizen, but its three traits each occur once in the full census.
   counts.pants = counts.cloth;
-  const tiers = ['Common', 'Rare', 'Epic', 'Legendary'];
+  const riftTiers = ['Common', 'Rare', 'Epic'];
+  const tiers = [...riftTiers, 'Legendary'];
   const colors = { Common: '#e8e2d2', Rare: '#76bdff', Epic: '#cb92ff', Legendary: '#ffbd52' };
   const unlock = { Common: 1, Rare: 3, Epic: 7, Legendary: 12 };
   // Accessories are game-only, so their progression follows the base items.
@@ -74,17 +75,20 @@ var Rarity = (function () {
 
   // Conditional probabilities given an equipment drop, in percent. Use tenths
   // so the in-game odds and the draw use the same precision at every depth.
-  function odds(depth = 1) {
+  function odds(depth = 1, source = 'rift') {
     const d = Math.max(1, Math.floor(depth));
     const rate = (start, initial, growth, cap) => d < start ? 0 : Math.min(cap, initial + (d - start) * growth);
     const rare = rate(unlock.Rare, 100, 20, 420);
-    const epic = rate(unlock.Epic, 30, 15, 320);
-    const legendary = rate(unlock.Legendary, 10, 4, 80);
+    // Only WhiteCoco can roll Legendary equipment. The Rift keeps that
+    // probability in Epic so Common and Rare drops stay at the same rates.
+    const premium = rate(unlock.Legendary, 10, 4, 80);
+    const legendary = source === 'blackMarket' ? premium : 0;
+    const epic = rate(unlock.Epic, 30, 15, 320) + premium - legendary;
     return {
       Common: (1000 - rare - epic - legendary) / 10,
       Rare: rare / 10, Epic: epic / 10, Legendary: legendary / 10,
     };
   }
 
-  return { tiers, colors, unlock, of, info, odds };
+  return { tiers, riftTiers, colors, unlock, of, info, odds };
 })();

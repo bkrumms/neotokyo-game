@@ -327,7 +327,7 @@ var Town = {
         const eligible = (base, tier) => tier === 'Common' || tier === 'Rare' || quote(base) > budgetLimit;
         let item;
         for (let attempt = 0; attempt < 12; attempt++) {
-          item = rollGear(level, rng, level, 100, eligible);
+          item = rollGear(level, rng, level, 100, { source: 'blackMarket', allowBase: eligible });
           if (!seen.has(item.art || item.baseId)) break;
         }
         seen.add(item.art || item.baseId);

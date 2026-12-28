@@ -102,7 +102,7 @@ function summary(p,depth,bossFloor) {
     ['Marked encounter',bossFloor ? 'Boss floor' : pct(Circuit.encounterChance(p)), 'Rolled on entry to each non-boss floor. Find a Hoarder, Courier or Overseer.'],
     ['Experience per kill',signed(m.xp), 'Added before Overseer rewards.'],
   ])}
-  <div class="tier-odds" data-tip="Rarity odds for a gear drop on floor ${depth}. Open the Journal (J) for deeper floors.">${Rarity.tiers.map(tier=>`<span style="color:${Rarity.colors[tier]}">${tier}<b>${pct(odds[tier])}</b></span>`).join('')}</div>
+  <div class="tier-odds" data-tip="Gear odds on floor ${depth}. Rift drops never exceed Epic. Open the Journal (J) for deeper floors.">${Rarity.riftTiers.map(tier=>`<span style="color:${Rarity.colors[tier]}">${tier}<b>${pct(odds[tier])}</b></span>`).join('')}</div>
   <h3>Combat <small>${p.wpn.speed.toFixed(2)} attacks/sec</small></h3>${rows([
     ['Strength / Armour',signed(m.strength)+' / '+signed(m.defence),'Current Strength '+p.totalStr+' · Armour '+p.armor],
     ['Melee / Fire rate',signed(m.attack+m.melee+(ranged?0:t.speed))+' / '+signed(m.attack+m.fire+(ranged?t.speed:0)),'Includes general attack speed and training for the equipped weapon.'],

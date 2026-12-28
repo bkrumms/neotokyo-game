@@ -53,7 +53,7 @@ Open the **Passive Circuit** with **P**. You start with one point and earn one p
 
 Fortune improves Luck and loot. Salvage increases Bytes, experience and marked encounters. Might and Arsenal specialise in melee weapons and guns. Tempo speeds up both, and Guard improves survival.
 
-Most Rift equipment drops with just its base stats. At 5 Luck, each piece has a 1% chance to roll passives on floor 1, 2.9% on floor 20 and 4.4% on floor 35. Each additional floor or point of Luck adds 0.1 percentage points, up to an 8% chance. All dungeon gear with passives drops unidentified. Epic and Legendary items can roll up to ten modifiers, plus built-in effects.
+Most Rift equipment drops with just its base stats. At 5 Luck, each piece has a 1% chance to roll passives on floor 1, 2.9% on floor 20 and 4.4% on floor 35. Each additional floor or point of Luck adds 0.1 percentage points, up to an 8% chance. All dungeon gear with passives drops unidentified. Epic drops can roll up to ten modifiers, plus built-in effects.
 
 Hover over identified gear in your pack to compare it with the item in the same slot. The **Now** and **After** columns show your character’s stats with each loadout, including training and installed chips. Gains appear in green and losses in red. The modifier changes below the table are already included in those stats where applicable. The same comparison works in your stash and on visible shop stock.
 
@@ -96,18 +96,17 @@ Damage reduction applies after armour. Damage reflection returns a share of lost
 
 Each bonus line on newly rolled gear has its own **10% chance to become a penalty**. That includes flat attribute and Integrity bonuses. A piece with two bonuses has a 19% chance of at least one penalty. Three bonuses raise that chance to 27.1%, and four to 34.39%. Base weapon damage, speed, accuracy, armour and equipment requirements stay intact. Starter gear and previous rolls are preserved. Shop stock refreshes after a dive, and the preview shows the exact bonuses you will buy.
 
-The **Journal (J)** shows how often each tier appears **after** an item drop succeeds. Luck affects the chance of finding gear and rolling extra modifiers. The floor determines the rarity mix. Bosses roll stronger stats within the current floor's tiers.
+The **Journal (J)** shows how often each tier appears **after** an item drop succeeds. Luck affects the chance of finding gear and rolling extra modifiers. The floor determines the rarity mix. **Epic is the highest equipment tier in the Rift**, including gear found on the floor and all enemy, bonus and boss drops. Bosses roll stronger stats within the current floor's tiers.
 
 | Tier | First possible floor | Share of floor 20 drops | Minimum modifiers if unidentified |
 | --- | ---: | ---: | ---: |
 | Common | 1 | 31.3% | 1 |
 | Rare | 3 | 42% | 1 |
-| Epic | 7 | 22.5% | 2 |
-| Legendary | 12 | 4.2% | 3 |
+| Epic | 7 | 26.7% | 2 |
 
 Tiers use trait counts from the August 2026 sample of 2,132 Neo Tokyo Citizens. Traits seen up to 10 times are Legendary, 11–40 are Epic, 41–63 are Rare and 64 or more are Common. Pants share their original apparel trait. The Metraidish set was absent from the Citizen sample, so it uses its single occurrence in the larger census of 2,495 Item Caches. Accessories have game-specific tiers.
 
-Hover over identified gear to see its tier, trait frequency where available and earliest drop floor. Some weapons require deeper floors than the tier minimum.
+Hover over identified gear to see its tier, trait frequency where available and whether it drops in the Rift. Some weapons require deeper floors than the tier minimum.
 
 Deeper floors pay more. Each floor after the first adds 7.2% of the enemy’s starting bounty before rounding and 8% of an item’s base resale value before rarity, prefix and random variation. Gear you already own keeps its original depth roll.
 
@@ -117,9 +116,9 @@ Hover over a shop square to inspect an item, then click to buy it. SpaceLlama (#
 
 Gear prices at SpaceLlama, Crasher and WhiteCoco increase with your character level. Each level after the first adds 20% of the original quote. A 100-Byte quote becomes 280 Bytes at level 10 and 480 at level 20. This increase applies only to equipment purchases.
 
-SpaceLlama and Crasher show the exact effects you’ll buy. The number in each square counts all buffs and penalties. Every restock includes a piece with at least two random modifiers. Epic and Legendary gear can roll up to eight, plus built-in effects. The price includes one roll. Extra buffs raise the price according to their strength, rarity and total count. Penalties add no cost.
+SpaceLlama and Crasher show the exact effects you’ll buy. The number in each square counts all buffs and penalties. Every restock includes a piece with at least two random modifiers. Epic gear can roll up to eight, plus built-in effects. The price includes one roll. Extra buffs raise the price according to their strength, rarity and total count. Penalties add no cost.
 
-WhiteCoco (#4000) offers nine gray items. Each quote starts with the base value of the gear. Paying the displayed price immediately reveals its rarity, buffs and penalties. Reopening a shop or loading a save keeps the same offers and sold slots.
+WhiteCoco (#4000) offers nine gray items. His black market can still roll Legendary gear. Each quote starts with the base value of the gear. Paying the displayed price immediately reveals its rarity, buffs and penalties. Reopening a shop or loading a save keeps the same offers and sold slots.
 
 ## Enchanting with Thrasher
 

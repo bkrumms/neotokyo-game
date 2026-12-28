@@ -361,12 +361,12 @@ var _dropBonus = {
 
 // The prefix and passive gate use independent draws. Keep them after the
 // base selection so Luck can't change the item's slot, appearance or tier.
-function rollGear(depth, rng, floorDepth, passiveChance, allowBase) {
+function rollGear(depth, rng, floorDepth, passiveChance, { source, allowBase } = {}) {
   if (typeof rng !== 'function') rng = Math.random;
   depth = Math.max(1, Math.floor(depth || 1));
   floorDepth = Math.max(1, Math.floor(floorDepth || 1));
   if (!_lootPools) _lootPools = _buildLootPools();
-  const odds = Rarity.odds(floorDepth);
+  const odds = Rarity.odds(floorDepth, source);
   const tier = _pickWeighted(Rarity.tiers.filter(name => odds[name] > 0)
     .map(name => ({ name, w: odds[name] })), rng).name;
   const eligible = entry => entry.base.minD <= floorDepth && (!allowBase || allowBase(entry.base, tier));

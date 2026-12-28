@@ -565,10 +565,10 @@ export class UI {
     const inBreach = this.game.floor?.isBreach;
     const story = this.game.floor?.story;
     const depth = this.game.state === 'run' ? this.game.run.depth : Math.max(1, d.deepest);
-    const floors = [...new Set([...Object.values(Rarity.unlock),depth,20,30])].sort((a,b)=>a-b);
+    const floors = [...new Set([...Rarity.riftTiers.map(tier=>Rarity.unlock[tier]),depth,20,30])].sort((a,b)=>a-b);
     const odds = floors.map(floor=>{
       const row = Rarity.odds(floor);
-      return `<tr class="${floor===depth?'current':''}"><th>${floor}</th>${Rarity.tiers.map(tier=>`<td>${row[tier]?row[tier]+'%':'—'}</td>`).join('')}</tr>`;
+      return `<tr class="${floor===depth?'current':''}"><th>${floor}</th>${Rarity.riftTiers.map(tier=>`<td>${row[tier]?row[tier]+'%':'—'}</td>`).join('')}</tr>`;
     }).join('');
     return this.frame('Journal', `
       ${story?.report ? `<div class="dispatch"><img src="assets/portraits/outer-3685.png" alt="">
@@ -592,8 +592,8 @@ export class UI {
         : inBreach ? '<p class="quest">Follow the gold arrows through the garrison to the command post. Dodge when the red beam locks on.</p>' : ''}
       <dl><dt>Deepest level</dt><dd>${d.deepest}</dd><dt>Dives</dt><dd>${d.dives}</dd><dt>Monsters slain</dt><dd>${d.kills + (this.game.state === 'run' ? this.game.run.kills : 0)}</dd></dl>
       <h3>Equipment drops <small>${this.game.state==='run'?'Current':'Deepest'} floor ${depth}</small></h3>
-      <table class="loot-odds"><thead><tr><th>Floor</th>${Rarity.tiers.map(tier=>`<th style="color:${Rarity.colors[tier]}">${tier}</th>`).join('')}</tr></thead><tbody>${odds}</tbody></table>
-      <p class="story">With ${this.game.player.totalLck} Luck, ${Circuit.passiveChance(this.game.player,depth)}% of equipment on floor ${depth} carries hidden passives. Take unidentified gear to Seize. Unidentified Epic gear has at least two rolls and Legendary gear at least three. Each roll has a ${Circuit.negativeChance*100}% chance to be a penalty.</p>
+      <table class="loot-odds"><thead><tr><th>Floor</th>${Rarity.riftTiers.map(tier=>`<th style="color:${Rarity.colors[tier]}">${tier}</th>`).join('')}</tr></thead><tbody>${odds}</tbody></table>
+      <p class="story">Rift equipment drops cap at Epic, including boss rewards. With ${this.game.player.totalLck} Luck, ${Circuit.passiveChance(this.game.player,depth)}% of equipment on floor ${depth} carries hidden passives. Take unidentified gear to Seize. Unidentified Epic gear has at least two rolls. Each roll has a ${Circuit.negativeChance*100}% chance to be a penalty.</p>
       ${d.retired.length ? '<h3>Retired Citizens</h3>'+d.retired.map(c=>`<p class="story">${esc(c.name)} · Level ${c.level} · Stopped Voss on floor ${c.depth} in ${c.dives} dives</p>`).join('') : ''}`, 'closeleft', 'journal');
   }
 
@@ -843,7 +843,10 @@ export class UI {
       if (atOracle && shortfall > 0) lines.push(`<p class="bad">Need ${shortfall} more ${shortfall === 1 ? 'Byte' : 'Bytes'}</p>`);
     } else {
       const count = tier.count == null ? '' : ' · ' + tier.count + ' of ' + tier.population.toLocaleString('en-US') + ' ' + tier.source;
-      if (!item.starter && item.prefix !== 'Legendary') lines.push(`<small>Drops from floor ${tier.minDepth}${count}</small>`);
+      if (!item.starter) {
+        const source = Rarity.riftTiers.includes(tier.name) ? 'Drops from floor ' + tier.minDepth : 'Unavailable as a Rift drop';
+        lines.push(`<small>${source}${count}</small>`);
+      }
       if (item.slot === 'weapon') {
         const active = item.uid === p.equipment.weapon?.uid && p.canEquip(item);
         const speed = active ? p.wpn.speed : item.speed;
