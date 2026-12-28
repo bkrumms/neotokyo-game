@@ -16,6 +16,7 @@ import { hasModel } from '../render/models.js';
 import { SKINS, HAIR_COLORS, OUTFITS, HAIR_STYLES, HAIR_NAMES } from '../render/hero.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const HELP_SEEN_KEY = CONFIG.SAVE_KEY + '_help_seen';
 const STAT_INFO = {
   str: ['Strength', 'Melee damage and heavy weapons'],
   dex: ['Dexterity', 'Accuracy, dodge, speed and guns'],
@@ -40,6 +41,9 @@ export class UI {
     this.offers = [];
     this.mapTimer = 0;
     this.deathTimer = 0;
+    // A browser preference, independent of character saves and dive rollback.
+    this.helpSeen = false;
+    try { this.helpSeen = localStorage.getItem(HELP_SEEN_KEY) === '1'; } catch { /* Session only. */ }
     this._build();
     this._events();
     this.inv = new Inventory(this);
@@ -189,6 +193,10 @@ export class UI {
 
   open(name, arg) {
     this.hideTip();
+    if (name === 'help' && !this.helpSeen) {
+      this.helpSeen = true;
+      try { localStorage.setItem(HELP_SEEN_KEY, '1'); } catch { /* Session only. */ }
+    }
     if (name === 'proficiency') {
       this.selectedSkill = null;
     }
@@ -979,9 +987,12 @@ export class UI {
     const cool = Math.round((p.spellCd / p.burstCooldown) * 100);
     this.set('cool', cool, (v) => (this.el('spell').querySelector('i').style.height = Math.min(100, v) + '%'));
     this.set('nomana', p.mana < CONFIG.SPELL_COST, (v) => this.el('spell').classList.toggle('none', v));
-    this.set('unspent', p.unspent ? 'Level Up!' : p.weaponPoints ? 'Skills (K)' : p.circuitPoints ? 'Passives (P)' : 'View Help', (v) => {
-      this.el('cross').classList.toggle('levelup', v !== 'View Help');
-      this.el('crosstext').textContent = v;
+    const upgrade = p.unspent ? 'Level Up!' : p.weaponPoints ? 'Skills (K)' : p.circuitPoints ? 'Passives (P)' : '';
+    this.set('unspent', upgrade || (this.helpSeen ? '' : 'View Help'), (label) => {
+      const cross = this.el('cross');
+      cross.hidden = !label;
+      cross.classList.toggle('levelup', !!upgrade);
+      this.el('crosstext').textContent = label;
     });
 
     this.text('gold', Math.min(Meta.data.gold, g.availableBytes) + ' Bytes');
