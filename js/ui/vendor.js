@@ -41,7 +41,7 @@ export function shopPanel(npc, offers, level, balance) {
   const limited = offers.some(o=>o.tag === 'GEAR' || o.tag === 'GAMBLE');
   const left = offers.filter(o=>!sold(o)).length;
   const heading = limited ? `Level ${level} stock` : shop === 'oracle' ? 'Chips & identification' : 'Supplies';
-  const info = shop === 'ktrap' ? 'Weapons only. Balance includes carried Bytes.' :
+  const info = shop === 'ktrap' ? 'Buys all equipment. Balance includes carried Bytes.' :
     limited ? 'Fresh stock after each dive.' : shop === 'oracle' ? 'Drag a chip onto gear to install it.' : 'Potions, tonics and Town Scrolls.';
   const grid = offers.map(o=>offerTile(o,balance)).join('');
   const cols = CONFIG.BAG_COLS;
@@ -49,7 +49,7 @@ export function shopPanel(npc, offers, level, balance) {
     <div><b>${heading}</b><span>${info}</span></div></div>
     <div class="stock-caption"><span>${left ? 'Available · '+left : 'Sold out'}</span><span>Prices in Bytes</span></div>
     <div class="bag stock-grid" style="width:${CELL*cols}px;grid-template-columns:repeat(${cols},${CELL}px);grid-auto-rows:${CELL}px">${grid}</div>
-    <div class="foot"><span class="gold">${fmt(balance)} Bytes</span><span>${left ? 'Click to buy' : shop === 'ktrap' ? 'Still buying weapons' : 'Return after a dive'}</span></div>
+    <div class="foot"><span class="gold">${fmt(balance)} Bytes</span><span>${left ? 'Click to buy' : shop === 'ktrap' ? 'Still buying gear' : 'Return after a dive'}</span></div>
     ${shop === 'fence' ? '<p class="story">Buy a gray item to reveal its rarity, buffs and penalties. The price includes identification.</p>' : limited ? effectGuide() : ''}`;
 }
 

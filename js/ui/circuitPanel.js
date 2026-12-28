@@ -92,10 +92,11 @@ function summary(p,depth,bossFloor) {
   const t = p.wpn.training, ranged = p.wpn.kind === 'ranged';
   const odds = Rarity.odds(depth);
   const rows = list => `<dl>${list.map(([name,value,tip])=>`<dt data-tip="${tip}">${name}</dt><dd>${value}</dd>`).join('')}</dl>`;
-  return `<h3>Loot · Floor ${depth} <small data-tip="Luck raises critical chance, drop odds, extra modifiers and marked encounters.">Luck ${p.totalLck}</small></h3>${rows([
+  return `<h3>Loot · Floor ${depth} <small data-tip="Luck raises critical chance, gear drops, hidden passives and marked encounters.">Luck ${p.totalLck}</small></h3>${rows([
     ['Item drop',pct(Circuit.dropChance(p,depth)), 'Chance per regular enemy. Gatekeepers always drop two items.'],
     ['Extra item',pct(m.extra), 'Chance to add one item when gear drops.'],
-    ['Extra modifier',pct(Circuit.qualityChance(p,depth)), 'Chance to roll another bonus on dungeon gear. Some gear has guaranteed bonuses.'],
+    ['Hidden passives',pct(Circuit.passiveChance(p,depth)), 'Chance per piece of dungeon gear. Luck and floor depth raise it up to 8%. Seize identifies these items.'],
+    ['Extra modifier',pct(Circuit.qualityChance(p,depth)), 'Bonus roll chance on equipment that already has hidden passives.'],
     ['Bytes per kill',signed(m.bytes), 'Added before jackpot and Hoarder rewards.'],
     ['Double Bytes',pct(m.jackpot), 'Each kill can pay twice the usual amount.'],
     ['Marked encounter',bossFloor ? 'Boss floor' : pct(Circuit.encounterChance(p)), 'Rolled on entry to each non-boss floor. Find a Hoarder, Courier or Overseer.'],

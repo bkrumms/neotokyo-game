@@ -1,6 +1,18 @@
 /* Passive Circuit. Geometry is in the same scaled UI coordinates as the HUD. */
 #tooltip { transform-origin:top left; }
 #tooltip.gear-tip { width:316px; max-width:none; padding:10px 12px; }
+#tooltip.gear-tip:has(.gear-pair) { width:638px; }
+.gear-pair { display:grid; grid-template-columns:288px minmax(0,1fr); gap:14px; }
+.gear-compare { border-left:1px solid #715237; padding-left:14px; font-variant-numeric:tabular-nums; }
+.compare-label { font:bold 11px Arial,sans-serif; letter-spacing:1px; color:#cfaf81; text-transform:uppercase; margin-bottom:3px; }
+.gear-compare table { width:100%; margin:6px 0; border-collapse:collapse; text-align:right; font:13px/1.48 Arial,sans-serif; font-variant-numeric:tabular-nums; }
+.gear-compare tr { border-bottom:1px solid #39292c; }
+.gear-compare th { font-weight:normal; text-align:inherit; }
+.gear-compare thead { color:#cfaf81; font-size:12px; }
+.gear-compare th:first-child { text-align:left; }
+.gear-compare td:nth-child(2) { color:#c2b8c6; }
+.gear-compare td:last-child { font-weight:bold; color:#ab9e90; }
+.gear-compare ul { margin:0; padding:0; list-style:none; line-height:1.3; }
 #tooltip .bonus-list, #tooltip .no-mods { border-block:1px solid #61472e; padding:5px 0; margin:5px 0; }
 #tooltip .bonus-list .buffs { color:#9cf1bc; }
 #tooltip .bonus-list .penalties { color:#ff988c; }

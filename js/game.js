@@ -315,8 +315,8 @@ export class Game {
   }
 
   loadFloor(depth) {
-    const floor = generateFloor(depth, undefined, Meta.data.campaign);
     const p = this.player;
+    const floor = generateFloor(depth, undefined, Meta.data.campaign, p);
     this.clearEntities();
     this.floor = floor;
     floor.merchant = wanderingMerchant(floor);
@@ -347,7 +347,7 @@ export class Game {
     const marked = floor.isBossFloor ? null : Circuit.mark(this.enemies, p, rng);
     spawnQuests(this);
     for (const g of floor.groundLoot || []) {
-      if (g.item) this.pickups.push(new Pickup(g.x, g.y, { kind: 'item', item: Circuit.rollMods(g.item, p, depth, rng) }));
+      if (g.item) this.pickups.push(new Pickup(g.x, g.y, { kind: 'item', item: g.item }));
       else this.pickups.push(new Pickup(g.x, g.y, { kind: g.kind }));
     }
     if (Math.random() < 0.2) {
@@ -389,7 +389,7 @@ export class Game {
     const n = f.merchant;
     if (n && !n.discovered && this.explored[Math.floor(n.y/T)*f.cols+Math.floor(n.x/T)]) {
       n.discovered = true;
-      this.toast('Ktrap · Weapon trader marked on your map');
+      this.toast('Ktrap · Wandering merchant marked on your map');
     }
   }
 
@@ -576,8 +576,8 @@ export class Game {
   sell(item) {
     if (item?.chips?.length) return this.toast('Eject the chips in Sockets before selling');
     if (this.tradingInRift) {
-      if (item?.slot !== 'weapon') return this.toast('Ktrap only buys weapons');
-      if (this.whereIs(item) !== 'bag') return this.toast('Put the weapon in your pack first');
+      if (!Object.hasOwn(this.player.equipment, item?.slot)) return this.toast('Ktrap doesn’t buy loose chips');
+      if (this.whereIs(item) !== 'bag') return this.toast('Put the equipment in your pack first');
     } else if (this.state !== STATE.TOWN) return;
     if (!this.detach(item)) return;
     const value = Town.sellValue(item);

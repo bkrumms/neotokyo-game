@@ -8,6 +8,7 @@ import { circuitPanel } from './circuitPanel.js';
 import { bonusPanel } from './bonusPanel.js';
 import { proficiencyPanel, weaponClasses } from './proficiencyPanel.js';
 import { Inventory, itemImg } from './inventory.js';
+import { gearComparison } from './gearCompare.js';
 import { chipTip, socketPanel } from './sockets.js';
 import { shopPanel, offerTip } from './vendor.js';
 import { itemIcon, heroPortrait, petPortrait } from '../render/icons.js';
@@ -584,7 +585,7 @@ export class UI {
       <dl><dt>Deepest level</dt><dd>${d.deepest}</dd><dt>Dives</dt><dd>${d.dives}</dd><dt>Monsters slain</dt><dd>${d.kills + (this.game.state === 'run' ? this.game.run.kills : 0)}</dd></dl>
       <h3>Equipment drops <small>${this.game.state==='run'?'Current':'Deepest'} floor ${depth}</small></h3>
       <table class="loot-odds"><thead><tr><th>Floor</th>${Rarity.tiers.map(tier=>`<th style="color:${Rarity.colors[tier]}">${tier}</th>`).join('')}</tr></thead><tbody>${odds}</tbody></table>
-      <p class="story">Epic gear rolls at least two modifiers, Legendary three. Unidentified gear in these tiers can roll up to ten. Each roll has a ${Circuit.negativeChance*100}% chance to be a penalty.</p>
+      <p class="story">With ${this.game.player.totalLck} Luck, ${Circuit.passiveChance(this.game.player,depth)}% of equipment on floor ${depth} carries hidden passives. Take unidentified gear to Seize. Unidentified Epic gear has at least two rolls and Legendary gear at least three. Each roll has a ${Circuit.negativeChance*100}% chance to be a penalty.</p>
       ${d.retired.length ? '<h3>Retired Citizens</h3>'+d.retired.map(c=>`<p class="story">${esc(c.name)} · Level ${c.level} · Stopped Voss on floor ${c.depth} in ${c.dives} dives</p>`).join('') : ''}`, 'closeleft', 'journal');
   }
 
@@ -840,7 +841,7 @@ export class UI {
         const speed = active ? p.wpn.speed : item.speed;
         const training = Proficiency.bonuses(item, p.weaponRanks, p.level);
         lines.push(`<p class="weapon-classes">${esc(weaponClasses(item))}</p>`);
-        lines.push(`<p>Damage <b>${active ? p.wpn.power : item.power}</b></p><p>Attacks per second <b>${speed.toFixed(2)}</b>${speed !== item.speed ? ' (' + item.speed.toFixed(2) + ' base)' : ''}</p><p>Time per attack <b>${attackInterval(speed).toFixed(2)} s</b></p><p>Accuracy <b>${active ? +p.wpn.accuracy.toFixed(2) : item.accuracy}%</b></p>`);
+        lines.push(`${active ? '' : '<div class="compare-label">Base weapon stats</div>'}<p>Damage <b>${active ? p.wpn.power : item.power}</b></p><p>Attacks per second <b>${speed.toFixed(2)}</b>${speed !== item.speed ? ' (' + item.speed.toFixed(2) + ' base)' : ''}</p><p>Time per attack <b>${attackInterval(speed).toFixed(2)} s</b></p><p>Accuracy <b>${active ? +p.wpn.accuracy.toFixed(2) : item.accuracy}%</b></p>`);
         if (Object.values(training).some(Boolean)) lines.push(`<p class="weapon-bonus">${active ? 'Training included' : 'Training if equipped'} · ${esc(Proficiency.describe(training))}</p>`);
         const capstones = Proficiency.capstones(item,p.weaponRanks,p.level);
         for (const id of Object.keys(capstones)) {
@@ -863,17 +864,20 @@ export class UI {
       const have = p.statsForReq();
       for (const [k, v] of Object.entries(item.req || {})) if (v) lines.push(`<p class="${have[k] >= v ? '' : 'bad'}">Requires ${v} ${STAT_INFO[k][0]}</p>`);
       const worn = p.equipment[item.slot];
-      if (worn && worn.uid !== item.uid) lines.push(`<p class="compare">Wearing: ${esc(describe(worn))}</p>`);
+      if (where === 'ground' && worn && worn.uid !== item.uid) lines.push(`<p class="compare">Wearing: ${esc(describe(worn))}</p>`);
     }
+    const render = () => {
+      const comparison = ['bag','stash','shop'].includes(where) && gearComparison(p,item,esc);
+      return comparison ? `<div class="gear-pair"><div>${lines.join('')}</div>${comparison}</div>` : lines.join('');
+    };
     if (where === 'shop') {
       const short = price > this.game.availableBytes;
       lines.push(`<footer><span class="${short?'bad':''}">${short?'Not enough Bytes':'Click to buy'}</span><span>${price.toLocaleString('en-US')} Bytes</span></footer>`);
-      return lines.join('');
+      return render();
     }
     let note = '';
     if (where === 'bag') {
       if (this.left === 'stash') note = 'Right-click to stash';
-      else if (this.game.tradingInRift && item.slot !== 'weapon') note = 'Ktrap only buys weapons';
       else if (this.left === 'vendor') note = item.chips?.length ? 'Eject chips before selling' :
         atOracle && !item.identified ? 'Right-click to identify' : `Right-click to sell for ${Town.sellValue(item)} B`;
       else if (item.identified) note = p.equipBlocker(item) || 'Right-click to wear';
@@ -886,7 +890,7 @@ export class UI {
     const value = where === 'bag' && this.left === 'vendor' ? '' :
       item.identified ? item.value + ' B' : 'Sells for ' + Town.sellValue(item) + ' B';
     lines.push(`<footer><span>${esc(note)}</span><span>${value}</span></footer>`);
-    return lines.join('');
+    return render();
   }
 
   // ── Per-frame HUD ─────────────────────────────────────────────────────────
@@ -1061,7 +1065,10 @@ function effectText({key, value, flat, prefix}) {
 
 // Keep item effects separate from weapon training and the worn comparison.
 function modifierList(item, lines) {
-  if (!lines.length) return '<small class="no-mods">No buffs or penalties</small>';
+  if (!lines.length) {
+    const base = flatItemStats(item).map(effectText).join(' · ');
+    return (base ? '<p>Base stats <b>'+esc(base)+'</b></p>' : '') + '<small class="no-mods">No passives</small>';
+  }
   const groups = [];
   for (const negative of [false, true]) {
     const entries = lines.filter(line => (line.value < 0) === negative);
@@ -1084,7 +1091,8 @@ function describe(item) {
   if (item.slot === 'pants' && item.starter && !item.chips?.length) return item.name + ' · appearance only';
   const bits = [];
   if (item.slot === 'weapon') bits.push(`${item.power} dmg`, `${item.speed.toFixed(2)}/s`, `${item.accuracy}% acc`);
-  bits.push(...itemEffects(item).filter(line => !line.prefix).map(effectText));
+  const effects = itemEffects(item);
+  bits.push(...(effects.length ? effects : flatItemStats(item)).filter(line => !line.prefix).map(effectText));
   const req = Object.entries(item.req || {}).filter(([, v]) => v).map(([k, v]) => `${v} ${k.toUpperCase()}`);
   return bits.join(' · ') + (req.length ? ` · needs ${req.join(', ')}` : '');
 }

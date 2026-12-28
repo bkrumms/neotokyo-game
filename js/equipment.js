@@ -135,15 +135,22 @@ var Chips = (function () {
   return {types,ids,prices,isChip,make,capacity,effect,effects,blocker,drop};
 })();
 
-// One entry per visible buff or penalty, including the prefix adjustments
-// already reflected in the base stats. Equipment requirements never count.
-function itemEffects(item) {
+function flatItemStats(item) {
   if (!item?.identified) return [];
   const lines = [];
   for (const key of ['armor', 'hp', 'str', 'dex', 'vit', 'mag', 'lck']) {
     const value = item[key];
     if (Number.isFinite(value) && value) lines.push({ key, value, flat: true });
   }
+  return lines;
+}
+
+// Plain equipment shows its base stats separately, with a neutral tile.
+// Once enhanced, keep the existing effect bands and appraisal prices.
+function itemEffects(item) {
+  if (!item?.identified) return [];
+  const lines = flatItemStats(item);
+  if (!item.mods?.length && !item.prefix && !item.chips?.length && lines.every(line=>line.value>0)) return [];
   if (Array.isArray(item.mods)) for (const mod of item.mods) {
     if (validItemMod(mod)) {
       lines.push({ key: mod.key, value: mod.value });
@@ -203,7 +210,7 @@ function _applyPrefix(base, prefix, depth, rng, selectedLook) {
     baseId: base.id,
     slot: base.slot,
     kind: base.kind || null,
-    identified: rng() > 0.35 || depth <= 2, // deeper = more unidentified
+    identified: true,
     cursed: false,
     req: {
       str: base.str || 0,
@@ -352,8 +359,9 @@ var _dropBonus = {
   Legendary: { stats: 1.25, value: 2.2 },
 };
 
-/** Boss bonuses can raise stat rolls without unlocking future floor tables. */
-function rollLoot(depth, rng, floorDepth = depth, allowBase) {
+// The prefix and passive gate use independent draws. Keep them after the
+// base selection so Luck can't change the item's slot, appearance or tier.
+function rollGear(depth, rng, floorDepth, passiveChance, allowBase) {
   if (typeof rng !== 'function') rng = Math.random;
   depth = Math.max(1, Math.floor(depth || 1));
   floorDepth = Math.max(1, Math.floor(floorDepth || 1));
@@ -368,14 +376,29 @@ function rollLoot(depth, rng, floorDepth = depth, allowBase) {
   const { base, looks } = _pickWeighted(slot.choices.filter(eligible), rng);
   const look = looks[Math.floor(rng() * looks.length)];
   const prefix = _pickWeighted(tier === 'Common' ? PREFIXES : PREFIXES.slice(2), rng);
-  const item = _applyPrefix(base, prefix, depth, rng, look);
+  const hidden = rng()*100 < passiveChance;
+  const item = _applyPrefix(base, hidden ? prefix : PREFIXES[2], depth, rng, look);
   const bonus = _dropBonus[item.rarity];
   for (const key of ['power', 'armor', 'hp', 'str', 'dex', 'vit', 'mag', 'lck']) {
     if (item[key]) item[key] = Math.round(item[key] * bonus.stats);
     if (item.beforePrefix?.[key]) item.beforePrefix[key] = Math.round(item.beforePrefix[key] * bonus.stats);
   }
   item.value = Math.round(item.value * bonus.value);
+  if (hidden) {
+    item.identified = false;
+    item.name = unknownName(item);
+  } else {
+    item.mods = []; // Finished roll. Plain equipment has no prefix or penalties.
+  }
   return item;
+}
+
+/** All Rift drops use the actual floor for passive odds and tier unlocks.
+ * Boss bonuses can still raise the strength of the resulting item. */
+function rollLoot(depth, rng = Math.random, floorDepth = depth, player = {totalLck:0,mods:{quality:0}},
+                  {minimum=1, modRng=rng} = {}) {
+  const item = rollGear(depth, rng, floorDepth, Circuit.passiveChance(player, floorDepth));
+  return item.identified ? item : Circuit.rollMods(item, player, item.depth, modRng, minimum);
 }
 
 // The speed stat is attacks per second. Use the same interval for play and tooltips.

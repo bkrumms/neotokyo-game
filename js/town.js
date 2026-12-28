@@ -88,7 +88,7 @@ var Town = {
   vendorInfo: {
     angie: { title: 'The Whisperer · Bar', hint: 'Right-click or drag an item over to sell it.' },
     arms: { title: 'SpaceLlama · Weapons', hint: 'Right-click or drag an item over to sell it.' },
-    ktrap: { title: 'Ktrap · Weapons', hint: 'Right-click a weapon in your pack or drag it over to sell.' },
+    ktrap: { title: 'Ktrap · Wandering Merchant', hint: 'Right-click any gear in your pack or drag it over to sell.' },
     armor: { title: 'Shibuya Mall · Crasher', hint: 'Right-click or drag an item over to sell it.' },
     oracle: { title: 'Seize · Lore Master', hint: 'Right-click unknown gear to identify it. Known gear will sell.' },
     fence: { title: 'WhiteCoco · Black Market', hint: 'Buy a gray item to reveal it. Right-click your gear to sell.' },
@@ -327,14 +327,12 @@ var Town = {
         const eligible = (base, tier) => tier === 'Common' || tier === 'Rare' || quote(base) > budgetLimit;
         let item;
         for (let attempt = 0; attempt < 12; attempt++) {
-          item = rollLoot(level, rng, level, eligible);
+          item = rollGear(level, rng, level, 100, eligible);
           if (!seen.has(item.art || item.baseId)) break;
         }
         seen.add(item.art || item.baseId);
         // Use the hidden loot pool, including high rolls. Buying reveals
         // this exact roll immediately, with no second fee at Seize.
-        item.identified = false;
-        item.name = unknownName(item);
         Circuit.rollMods(item, vendor, level, rng);
         offer.gear = item;
         offer.price = quote(EQUIPMENT_BASES.get(item.baseId));

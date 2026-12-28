@@ -779,7 +779,7 @@ export class View {
     if (!s.front) return null;
     const ui = Math.max(.82,Math.min(1.38,this.h/760));
     const near = Math.hypot(game.player.x-n.x,game.player.y-n.y)<=78;
-    return {name:n.name,title:near?'[E] Trade weapons':n.title,
+    return {name:n.name,title:near?'[E] Trade gear':n.title,
       x:s.x,y:s.y-18*ui,w:144*ui,h:35*ui,ui,markerOffset:0,
       hit:{type:'npc',ref:n,x:n.x,y:n.y}};
   }

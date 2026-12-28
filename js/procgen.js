@@ -112,7 +112,7 @@ function carveSector(tiles,layout,rng) {
  * Infinite-depth floor. The active UAEC breach takes priority over a regular boss.
  * Tiles: 0 wall, 1 floor, 2 stairs down, 3 town portal shrine (rare), 4 solid prop
  */
-function generateFloor(depth, seed, campaign) {
+function generateFloor(depth, seed, campaign, player) {
   if (seed == null) seed = (Math.random() * 0xffffffff) >>> 0;
   if (campaign && !campaign.sealed && depth === campaign.depth && depth > CONFIG.TRACE_DEPTH) {
     return generateBreach(depth, seed);
@@ -150,7 +150,7 @@ function generateFloor(depth, seed, campaign) {
     carveRoom(tiles, candidate);
     rooms.push(candidate);
   }
-  if (rooms.length < 3) return generateFloor(depth, (seed + 17) >>> 0, campaign);
+  if (rooms.length < 3) return generateFloor(depth, (seed + 17) >>> 0, campaign, player);
 
   if (!story.layout) {
     // Connect each room to its nearest predecessor. The outer branches get
@@ -239,7 +239,11 @@ function generateFloor(depth, seed, campaign) {
     // Ground loot piles
     if (rng() < 0.4 + Math.min(0.3, depth * 0.02)) {
       var lp = randomFloorInRoom(room, rng, tiles, end, reserved);
-      if (lp) groundLoot.push({ x: lp.x, y: lp.y, item: rollLoot(depth, rng) });
+      // Variable-length passive rolls must never move later spawns or props.
+      if (lp) {
+        const modRng=mulberry32(seed ^ 0x563a9ac7 ^ (lp.ty*cols+lp.tx));
+        groundLoot.push({ x: lp.x, y: lp.y, item: rollLoot(depth,rng,depth,player,{modRng}) });
+      }
     }
     if (rng() < 0.35) {
       var hp = randomFloorInRoom(room, rng, tiles, end, reserved);

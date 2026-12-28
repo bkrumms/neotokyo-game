@@ -146,6 +146,12 @@ var Circuit = (function () {
   const rate = (mods,kind) => 1+(mods.attack+(kind==='ranged'?mods.fire:mods.melee))/100;
   const chance = (rng,pct) => pct>0 && rng()*100<pct;
   const dropChance = (p,depth) => Math.max(0,Math.min(85,22+Math.min(20,depth)+p.mods.find+Math.min(15,p.totalLck*.2)));
+  // Percent per piece of dungeon equipment, independent of the chance to
+  // find equipment and of the number of effects on a successful roll.
+  function passiveChance(p,depth) {
+    const luck=Math.max(0,p.totalLck);
+    return Math.min(8,(5+Math.max(0,depth-1)+luck)/10);
+  }
   const encounterChance = p => Math.max(0,Math.min(80,22+p.mods.marked+Math.min(10,p.totalLck*.15)));
   const qualityChance = (p,depth) => Math.max(0,Math.min(90,12+Math.min(depth,25)+p.mods.quality+Math.min(20,p.totalLck*.35)));
 
@@ -220,7 +226,7 @@ var Circuit = (function () {
 
   const encounters=[
     {name:'Hoarder',reward:'Triple Bytes',color:'#ffd066',hp:1.4},
-    {name:'Courier',reward:'Guaranteed gear with 2+ modifiers',color:'#65f0b6',speed:1.23},
+    {name:'Courier',reward:'Guaranteed gear · 2+ modifiers if unidentified',color:'#65f0b6',speed:1.23},
     {name:'Overseer',reward:'Double experience and guaranteed gear',color:'#d4a0ff',damage:1.25},
   ];
   function mark(enemies,p,rng) {
@@ -248,10 +254,10 @@ var Circuit = (function () {
     if(!enemy.isBoss && (mark==='Courier'||mark==='Overseer'||chance(rng,dropChance(p,depth)))) depths.push(depth);
     const extra=depths.length>0 && chance(rng,p.mods.extra);
     if(extra)depths.push(depth);
-    const items=depths.map(d=>rollMods(rollLoot(d,rng,depth),p,d,rng,mark==='Courier'?2:1));
+    const items=depths.map(d=>rollLoot(d,rng,depth,p,{minimum:mark==='Courier'?2:1}));
     return {bytes,xp,items,jackpot,extra,heal:!items.length && chance(rng,15)};
   }
   return {stats,branches,nodes,budget,connected,restore,canRefund,totals,percent,bonus,rate,
     modRarity,negativeChance,rollSign,contributions,
-    dropChance,qualityChance,encounterChance,rollMods,modifierPool,drawMods,mark,rewards};
+    dropChance,passiveChance,qualityChance,encounterChance,rollMods,modifierPool,drawMods,mark,rewards};
 })();

@@ -85,7 +85,17 @@ function requirementsWith(player, bonus, mods) {
   };
 }
 
-Player.prototype.recompute = function () {
+// Compute a hypothetical loadout on a separate object. Recomputing on the
+// live player would clamp health and interrupt an attack just by hovering.
+Player.prototype.previewEquipment = function (item) {
+  if (!item?.identified || !Object.hasOwn(this.equipment, item.slot)) return null;
+  const preview = Object.create(this);
+  preview.equipment = { ...this.equipment, [item.slot]: item };
+  preview.recompute({ preview: true });
+  return preview;
+};
+
+Player.prototype.recompute = function ({ preview = false } = {}) {
   var eq = this.equipment;
   // Swapping weapons cancels a pending strike, but still costs the rest of its cycle.
   if (this.attack && this.attack.weapon !== eq.weapon) {
@@ -117,7 +127,8 @@ Player.prototype.recompute = function () {
   if (this.mana > this.maxMana) this.mana = this.maxMana;
 
   // Weapon profile
-  var w = this.canEquip(eq.weapon) ? eq.weapon : null;
+  // Show the weapon's potential even when the UI flags unmet requirements.
+  var w = preview || this.canEquip(eq.weapon) ? eq.weapon : null;
   if (w) {
     this.wpn = {
       power: w.power + Math.floor(this.totalStr * CONFIG.ATK_PER_STR * (w.kind === 'melee' ? 1 : 0.35)),

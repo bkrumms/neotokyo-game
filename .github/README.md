@@ -12,7 +12,7 @@ Cross the other bridges to **Angie’s Pub** for supplies, the **Black Market** 
 
 Three visiting Citizens at Angie’s offer a monster hunt, a named bounty and a recovery quest. Each gives you a floor, a target and a reward. Gold map markers point to bounty targets and lost cartridges. The visitors change after each dive, and your accepted quests stay with you. Back in town, press **J** to collect Bytes and XP.
 
-Look for **Ktrap (Citizen #1467)** on ordinary Rift floors. A gold diamond marks him once you discover him. Click him or press **E** nearby and choose **Trade**. You can spend carried and banked Bytes to buy weapons. Right-click a weapon in your pack or drag it into his shop to sell it. Ktrap brings fresh stock each time you find him on a new floor.
+Look for **Ktrap (Citizen #1467)** on ordinary Rift floors. A gold diamond marks him once you discover him. Click him or press **E** nearby and choose **Trade**. Spend carried and banked Bytes to buy weapons. He buys weapons, tops, pants, headgear and charms. Right-click gear in your pack or drag it into his shop to sell it for carried Bytes. Eject any installed chips first. Ktrap brings fresh stock each time you find him on a new floor.
 
 ## Into the Rift
 
@@ -53,13 +53,15 @@ Open the **Passive Circuit** with **P**. You start with one point and earn one p
 
 Fortune improves Luck and loot. Salvage increases Bytes, experience and marked encounters. Might and Arsenal specialise in melee weapons and guns. Tempo speeds up both, and Guard improves survival.
 
-Rift gear normally rolls one to three modifiers. Unidentified Epic and Legendary items can roll up to ten, plus built-in effects. Hover over an item or its dungeon label to see buffs in green and penalties in red. The list shows each roll’s rarity. Effects marked “included” already count toward the item’s displayed stats.
+Most Rift equipment drops with just its base stats. At 5 Luck, each piece has a 1% chance to roll passives on floor 1, 2.9% on floor 20 and 4.4% on floor 35. Each additional floor or point of Luck adds 0.1 percentage points, up to an 8% chance. All dungeon gear with passives drops unidentified. Epic and Legendary items can roll up to ten modifiers, plus built-in effects.
+
+Hover over identified gear in your pack to compare it with the item in the same slot. The **Now** and **After** columns show your character’s stats with each loadout, including training and installed chips. Gains appear in green and losses in red. The modifier changes below the table are already included in those stats where applicable. The same comparison works in your stash and on visible shop stock.
 
 Every unidentified item has at least one hidden modifier. Hover over the item to see the identification fee in Bytes. Visit Seize, the Lore Master (#3887), and right-click the item in your pack to reveal its effects. The price and rolls stay the same across visits and saves.
 
-Item backgrounds count all listed buffs and penalties together, including built-in effects. Green means 1–3, blue 4–6, purple 7–9, and yellow 10 or more. Unidentified gear and items with no effects have a neutral background. The border shows item rarity, and a red exclamation mark means you cannot equip the item yet.
+Enhanced item backgrounds count all listed buffs and penalties together, including built-in effects. Green means 1–3, blue 4–6, purple 7–9, and yellow 10 or more. Unidentified and plain gear have a neutral background. The border shows item rarity, and a red exclamation mark means you cannot equip the item yet.
 
-Watch for marked enemies on ordinary floors. Hoarders pay triple Bytes, Couriers drop gear with at least two modifiers, and Overseers give double experience and a guaranteed item.
+Watch for marked enemies on ordinary floors. Hoarders pay triple Bytes. Couriers always drop gear, with at least two modifiers if the item rolls passives. Overseers give double experience and a guaranteed item.
 
 ## Train with weapons
 
@@ -96,7 +98,7 @@ Each bonus line on newly rolled gear has its own **10% chance to become a penalt
 
 The **Journal (J)** shows how often each tier appears **after** an item drop succeeds. Luck affects the chance of finding gear and rolling extra modifiers. The floor determines the rarity mix. Bosses roll stronger stats within the current floor's tiers.
 
-| Tier | First possible floor | Share of floor 20 drops | Minimum dungeon modifiers |
+| Tier | First possible floor | Share of floor 20 drops | Minimum modifiers if unidentified |
 | --- | ---: | ---: | ---: |
 | Common | 1 | 31.3% | 1 |
 | Rare | 3 | 42% | 1 |

@@ -29,7 +29,7 @@ export function wanderingMerchant(floor) {
     guestIndex:GUESTS.findIndex(row=>row[0]===1467),
     portrait:'assets/portraits/citizen-1467.png',
     lines:['I’ve got a few weapons left. Let’s see what you brought down here.',
-      'Weapons only. I’ll take the Bytes you picked up on this dive, too.'],
+      'I buy all kinds of gear. You can spend the Bytes you picked up on this dive, too.'],
     x:left, y:(ty+.5)*T, left, right, goal:right, wait:0, discovered:false,
   };
 }
